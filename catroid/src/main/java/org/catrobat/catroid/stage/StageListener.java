@@ -172,7 +172,7 @@ public class StageListener implements ApplicationListener {
 	private InputListener inputListener = null;
 	private RustStageController rustStageController;
 
-	private Map<Sprite, ShowBubbleActor> bubbleActorMap
+	private Map<Sprite, ShowBubbleActor> bubbleActorMap = new HashMap<>();
 	private String screenshotName;
 	private ScreenshotSaverCallback screenshotSaverCallback = null;
 	private ScreenshotSaver screenshotSaver;

@@ -54,21 +54,21 @@ public final class RustroidBridge {
 
 	public static String createRuntime(String projectPath, String scene) {
 		if (!AVAILABLE) {
-			return "{"status":"error","error":"native library unavailable"}";
+			return "{\"status\":\"error\",\"error\":\"native library unavailable\"}";
 		}
 		return nativeCreateRuntime(projectPath, scene == null ? "" : scene);
 	}
 
 	public static String stepRuntime(long handle, String inputsJson) {
 		if (!AVAILABLE) {
-			return "{"status":"error","error":"native library unavailable"}";
+			return "{\"status\":\"error\",\"error\":\"native library unavailable\"}";
 		}
 		return nativeStepRuntime(handle, inputsJson);
 	}
 
 	public static String closeRuntime(long handle) {
 		if (!AVAILABLE) {
-			return "{"status":"error","error":"native library unavailable"}";
+			return "{\"status\":\"error\",\"error\":\"native library unavailable\"}";
 		}
 		return nativeCloseRuntime(handle);
 	}
