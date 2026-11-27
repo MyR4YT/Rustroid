@@ -1,0 +1,99 @@
+name: Rustroid Android
+
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rustroid-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust-tests:
+    name: Rust core, runtime and JNI tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - name: Run portable Rust tests
+        run: cargo test -p catroid-android -p catroid-core -p catroid-project
+
+  android-apk:
+    name: Build Pocket Code APK with Rust
+    needs: rust-tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+      - name: Setup Rust Android targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked
+      - name: Build native Android libraries
+        run: |
+          cargo ndk \
+            --manifest-path rust/Cargo.toml \
+            --platform 28 \
+            -t arm64-v8a \
+            -t armeabi-v7a \
+            -t x86_64 \
+            -o catroid/src/main/jniLibs \
+            build --release -p catroid-android
+      - name: Verify native libraries
+        run: |
+          test -s catroid/src/main/jniLibs/arm64-v8a/libcatroid_android.so
+          test -s catroid/src/main/jniLibs/armeabi-v7a/libcatroid_android.so
+          test -s catroid/src/main/jniLibs/x86_64/libcatroid_android.so
+      - name: Assemble app and instrumented test APK
+        run: ./gradlew assembleCatroidDebug assembleCatroidDebugAndroidTest
+      - name: Verify Rust libraries inside APK
+        shell: bash
+        run: |
+          apk=$(find catroid/build/outputs/apk/catroid/debug -maxdepth 1 -name '*.apk' -print -quit)
+          test -n "$apk"
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            unzip -l "$apk" | grep -q "lib/${abi}/libcatroid_android.so"
+          done
+          echo "Verified native Rust libraries in $apk"
+      - name: Upload installable APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: rustroid-debug-apk
+          path: catroid/build/outputs/apk/catroid/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload native libraries
+        uses: actions/upload-artifact@v4
+        with:
+          name: rustroid-native-libs
+          path: |
+            catroid/src/main/jniLibs/arm64-v8a/libcatroid_android.so
+            catroid/src/main/jniLibs/armeabi-v7a/libcatroid_android.so
+            catroid/src/main/jniLibs/x86_64/libcatroid_android.so
+          if-no-files-found: error
+          retention-days: 14

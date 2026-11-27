@@ -1,0 +1,5 @@
+# O operador `/` de bigdecimal usa estes padrões internos.
+# 34 dígitos + HALF_EVEN equivalem a MathContext.DECIMAL128 do Java.
+[env]
+RUST_BIGDECIMAL_DEFAULT_PRECISION = "34"
+RUST_BIGDECIMAL_DEFAULT_ROUNDING_MODE = "HalfEven"

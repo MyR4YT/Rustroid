@@ -1,0 +1,13 @@
+[package]
+name = "catroid-core"
+version = "0.1.0"
+description = "Núcleo portável de fórmulas Catrobat, reescrito em Rust"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+bigdecimal = "0.4"
+num-traits = "0.2"
+rand = "0.9"
+regex = "1"

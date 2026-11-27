@@ -151,7 +151,7 @@ public class Formula implements Serializable {
 
 	@NotNull
 	private Double interpretDoubleInternal(Scope scope) {
-		Object o = formulaTree.interpretRecursive(scope);
+		Object o = interpretObject(scope);
 		Double doubleReturnValue;
 		if (o instanceof String) {
 			doubleReturnValue = Double.valueOf((String) o);
@@ -173,7 +173,7 @@ public class Formula implements Serializable {
 	}
 
 	public String interpretString(Scope scope) throws InterpretationException {
-		Object interpretation = formulaTree.interpretRecursive(scope);
+		Object interpretation = interpretObject(scope);
 
 		if (interpretation instanceof Double && ((Double) interpretation).isNaN()) {
 			throw new InterpretationException("NaN in interpretString()");
@@ -184,6 +184,10 @@ public class Formula implements Serializable {
 	}
 
 	public Object interpretObject(Scope scope) {
+		Object nativeResult = RustroidFormulaInterpreter.interpret(formulaTree.getInternTokenList());
+		if (nativeResult != null) {
+			return nativeResult;
+		}
 		return formulaTree.interpretRecursive(scope);
 	}
 

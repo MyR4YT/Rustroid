@@ -1,0 +1,21 @@
+[package]
+name = "catroid-android"
+version = "0.1.0"
+description = "Ponte JNI entre o Pocket Code Android e o runtime Catroid em Rust"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+name = "catroid_android"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+catroid-core = { path = "../catroid-core" }
+catroid-project = { path = "../catroid-project" }
+jni = "0.21"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+zip = { version = "2", default-features = false, features = ["deflate"] }

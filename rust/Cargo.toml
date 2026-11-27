@@ -1,0 +1,14 @@
+[workspace]
+members = ["crates/catroid-core", "crates/catroid-project", "crates/catroid-cli", "crates/catroid-player", "crates/catroid-android"]
+resolver = "2"
+
+[workspace.package]
+edition = "2021"
+rust-version = "1.86"
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/MyR4YT/Rustroid"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1

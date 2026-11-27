@@ -1,0 +1,12 @@
+[package]
+name = "catroid-cli"
+version = "0.1.0"
+description = "CLI de validação e benchmark do núcleo Catroid em Rust"
+default-run = "catroid-cli"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+catroid-core = { path = "../catroid-core" }
+catroid-project = { path = "../catroid-project" }

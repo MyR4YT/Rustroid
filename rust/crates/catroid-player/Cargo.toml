@@ -1,0 +1,13 @@
+[package]
+name = "catroid-player"
+version = "0.1.0"
+description = "Player desktop Macroquad/Rodio para projetos Catrobat"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+catroid-project = { path = "../catroid-project" }
+macroquad = "0.4.16"
+rodio = { version = "0.21.1", default-features = false, features = ["playback", "mp3", "vorbis", "wav"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
