@@ -21,4 +21,4 @@ pub use runner::{
     SpriteState, TextOverlayState, VisualInstance,
 };
 pub use scheduler::{StepRunner, DEFAULT_MAX_FRAMES, DEFAULT_MAX_STEPS};
-pub use xml::{load_catrobat, parse_project};
+pub use xml::{load_catrobat, load_project, load_project_directory, parse_project};

@@ -13,6 +13,8 @@ use jni::JNIEnv;
 use serde::Deserialize;
 use serde_json::{json, Value as JsonValue};
 
+mod runtime;
+
 const MAX_ANDROID_FRAMES: usize = 10_000;
 
 #[derive(Debug, Deserialize)]
@@ -23,7 +25,7 @@ struct TokenDto {
     value: String,
 }
 
-fn error_json(error: impl ToString) -> JsonValue {
+pub(crate) fn error_json(error: impl ToString) -> JsonValue {
     json!({ "status": "error", "error": error.to_string() })
 }
 
@@ -127,11 +129,11 @@ pub fn run_catrobat_json(path: &str, scene: Option<&str>, max_frames: usize) -> 
         .to_string()
 }
 
-fn panic_json() -> String {
+pub(crate) fn panic_json() -> String {
     error_json("panic interceptado na ponte Rust").to_string()
 }
 
-fn into_jni_string(env: &mut JNIEnv, output: String) -> jstring {
+pub(crate) fn into_jni_string(env: &mut JNIEnv, output: String) -> jstring {
     env.new_string(output)
         .map(|value| value.into_raw())
         .unwrap_or(std::ptr::null_mut())

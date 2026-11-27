@@ -170,8 +170,9 @@ public class StageListener implements ApplicationListener {
 	private Map<String, StageBackup> stageBackupMap = new HashMap<>();
 
 	private InputListener inputListener = null;
+	private RustStageController rustStageController;
 
-	private Map<Sprite, ShowBubbleActor> bubbleActorMap = new HashMap<>();
+	private Map<Sprite, ShowBubbleActor> bubbleActorMap
 	private String screenshotName;
 	private ScreenshotSaverCallback screenshotSaverCallback = null;
 	private ScreenshotSaver screenshotSaver;
@@ -182,6 +183,10 @@ public class StageListener implements ApplicationListener {
 
 	@Override
 	public void create() {
+		if (rustStageController != null) {
+			rustStageController.close();
+			rustStageController = null;
+		}
 		deltaActionTimeDivisor = 10f;
 
 		shapeRenderer = new ShapeRenderer();
@@ -209,6 +214,10 @@ public class StageListener implements ApplicationListener {
 
 		embroideryPatternManager = new DSTPatternManager();
 		initActors(sprites);
+		rustStageController = RustStageController.tryCreate(project, scene);
+		if (rustStageController != null) {
+			rustStageController.resetVisuals(scene, sprites);
+		}
 
 		passepartout = new Passepartout(
 				ScreenValues.currentScreenResolution.getWidth(),
@@ -377,17 +386,26 @@ public class StageListener implements ApplicationListener {
 				@Override
 				public boolean touchDown(InputEvent event, float x, float y, int pointer, int button) {
 					TouchUtil.touchDown(event.getStageX(), event.getStageY(), pointer);
+					if (rustStageController != null) {
+						rustStageController.pointerDown(pointer, event.getStageX(), event.getStageY());
+					}
 					return true;
 				}
 
 				@Override
 				public void touchUp(InputEvent event, float x, float y, int pointer, int button) {
 					TouchUtil.touchUp(pointer);
+				if (rustStageController != null) {
+					rustStageController.pointerUp(pointer);
+				}
 				}
 
 				@Override
 				public void touchDragged(InputEvent event, float x, float y, int pointer) {
 					TouchUtil.updatePosition(event.getStageX(), event.getStageY(), pointer);
+				if (rustStageController != null) {
+					rustStageController.pointerMove(pointer, event.getStageX(), event.getStageY());
+				}
 				}
 			};
 		}
@@ -489,6 +507,10 @@ public class StageListener implements ApplicationListener {
 			vibrationManager.reset();
 		}
 		TouchUtil.reset();
+		if (rustStageController != null) {
+			rustStageController.close();
+			rustStageController = null;
+		}
 		MidiSoundManager.getInstance().reset();
 		removeAllClonedSpritesFromStage();
 
@@ -549,6 +571,10 @@ public class StageListener implements ApplicationListener {
 			physicsWorld = scene.resetPhysicsWorld();
 
 			initActors(sprites);
+			rustStageController = RustStageController.tryCreate(project, scene);
+			if (rustStageController != null) {
+				rustStageController.resetVisuals(scene, sprites);
+			}
 			stage.addActor(passepartout);
 
 			initStageInputListener();
@@ -570,36 +596,42 @@ public class StageListener implements ApplicationListener {
 		shapeRenderer.setProjectionMatrix(camera.combined);
 
 		if (scene.firstStart) {
-			for (Sprite sprite : sprites) {
-				sprite.initializeEventThreads(EventId.START);
-				sprite.initConditionScriptTriggers();
-				sprite.initIfConditionBrickTriggers();
-				if (!sprite.getLookList().isEmpty()) {
-					sprite.look.setLookData(sprite.getLookList().get(0));
+			if (rustStageController == null) {
+				for (Sprite sprite : sprites) {
+					sprite.initializeEventThreads(EventId.START);
+					sprite.initConditionScriptTriggers();
+					sprite.initIfConditionBrickTriggers();
+					if (!sprite.getLookList().isEmpty()) {
+						sprite.look.setLookData(sprite.getLookList().get(0));
+					}
 				}
 			}
 			scene.firstStart = false;
 		}
 
 		if (!paused) {
-			float deltaTime = Gdx.graphics.getDeltaTime();
-
-			float optimizedDeltaTime = deltaTime / deltaActionTimeDivisor;
-			long timeBeforeActionsUpdate = SystemClock.uptimeMillis();
-
-			while (deltaTime > 0f) {
-				physicsWorld.step(optimizedDeltaTime);
-				stage.act(optimizedDeltaTime);
-				deltaTime -= optimizedDeltaTime;
-			}
-
-			long executionTimeOfActionsUpdate = SystemClock.uptimeMillis() - timeBeforeActionsUpdate;
-			if (executionTimeOfActionsUpdate <= ACTIONS_COMPUTATION_TIME_MAXIMUM) {
-				deltaActionTimeDivisor += 1f;
-				deltaActionTimeDivisor = Math.min(DELTA_ACTIONS_DIVIDER_MAXIMUM, deltaActionTimeDivisor);
+			if (rustStageController != null) {
+				stepRustRuntime();
 			} else {
-				deltaActionTimeDivisor -= 1f;
-				deltaActionTimeDivisor = Math.max(1f, deltaActionTimeDivisor);
+				float deltaTime = Gdx.graphics.getDeltaTime();
+
+				float optimizedDeltaTime = deltaTime / deltaActionTimeDivisor;
+				long timeBeforeActionsUpdate = SystemClock.uptimeMillis();
+
+				while (deltaTime > 0f) {
+					physicsWorld.step(optimizedDeltaTime);
+					stage.act(optimizedDeltaTime);
+					deltaTime -= optimizedDeltaTime;
+				}
+
+				long executionTimeOfActionsUpdate = SystemClock.uptimeMillis() - timeBeforeActionsUpdate;
+				if (executionTimeOfActionsUpdate <= ACTIONS_COMPUTATION_TIME_MAXIMUM) {
+					deltaActionTimeDivisor += 1f;
+					deltaActionTimeDivisor = Math.min(DELTA_ACTIONS_DIVIDER_MAXIMUM, deltaActionTimeDivisor);
+				} else {
+					deltaActionTimeDivisor -= 1f;
+					deltaActionTimeDivisor = Math.max(1f, deltaActionTimeDivisor);
+				}
 			}
 		}
 
@@ -651,6 +683,36 @@ public class StageListener implements ApplicationListener {
 		}
 
 		cameraPositioner.updateCameraPositionForFocusedSprite();
+	}
+
+	private void stepRustRuntime() {
+		try {
+			String nativeScene = rustStageController.step(stage, sprites).optString("scene");
+			if (!nativeScene.isEmpty() && !nativeScene.equals(scene.getName())) {
+				switchRustVisualScene(nativeScene);
+			}
+		} catch (Exception exception) {
+			Log.e("StageListener", "RUST_RUNTIME_FALLBACK during step", exception);
+			rustStageController.close();
+			rustStageController = null;
+			scene.firstStart = true;
+		}
+	}
+
+	private void switchRustVisualScene(String sceneName) {
+		Scene newScene = project.getSceneByName(sceneName);
+		if (newScene == null) {
+			throw new IllegalArgumentException("Rust returned an unknown scene: " + sceneName);
+		}
+		stage.clear();
+		scene = newScene;
+		ProjectManager.getInstance().setCurrentlyPlayingScene(scene);
+		sprites = new ArrayList<>(scene.getSpriteList());
+		physicsWorld = scene.resetPhysicsWorld();
+		initActors(sprites);
+		stage.addActor(passepartout);
+		scene.firstStart = false;
+		rustStageController.resetVisuals(scene, sprites);
 	}
 
 	private void printPhysicsLabelOnScreen() {
@@ -710,6 +772,10 @@ public class StageListener implements ApplicationListener {
 
 	@Override
 	public void dispose() {
+		if (rustStageController != null) {
+			rustStageController.close();
+			rustStageController = null;
+		}
 		if (!finished) {
 			this.finish();
 		}

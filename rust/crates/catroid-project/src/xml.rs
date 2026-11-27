@@ -34,6 +34,107 @@ pub fn load_catrobat(path: impl AsRef<Path>) -> Result<Project, ProjectError> {
     Ok(project)
 }
 
+pub fn load_project(path: impl AsRef<Path>) -> Result<Project, ProjectError> {
+    let path = path.as_ref();
+    if path.is_dir() {
+        load_project_directory(path)
+    } else {
+        load_catrobat(path)
+    }
+}
+
+pub fn load_project_directory(path: impl AsRef<Path>) -> Result<Project, ProjectError> {
+    let path = path.as_ref();
+    let code_path = path.join("code.xml");
+    let xml = std::fs::read_to_string(&code_path).map_err(|error| ProjectError::Io(error.to_string()))?;
+    let mut project = parse_project(&xml)?;
+    project.source_path = Some(path.to_path_buf());
+    hydrate_directory_assets(path, &mut project);
+    hydrate_directory_sound_durations(path, &mut project);
+    Ok(project)
+}
+
+fn hydrate_directory_assets(path: &Path, project: &mut Project) {
+    let physics_sprites: BTreeSet<(String, String)> = project
+        .scenes
+        .iter()
+        .flat_map(|scene| {
+            scene.sprites.iter().filter_map(move |sprite| {
+                sprite
+                    .scripts
+                    .iter()
+                    .flat_map(|script| &script.bricks)
+                    .any(|brick| brick.kind == "SetPhysicsObjectTypeBrick")
+                    .then(|| (scene.name.clone(), sprite.name.clone()))
+            })
+        })
+        .collect();
+    for scene in &mut project.scenes {
+        for sprite in &mut scene.sprites {
+            let needs_polygon = physics_sprites.contains(&(scene.name.clone(), sprite.name.clone()));
+            for look in &mut sprite.looks {
+                if look.file_name.is_empty() {
+                    continue;
+                }
+                for candidate in [
+                    format!("{}/images/{}", scene.name, look.file_name),
+                    format!("images/{}", look.file_name),
+                ] {
+                    let Ok(bytes) = std::fs::read(path.join(&candidate)) else {
+                        continue;
+                    };
+                    if let Some((width, height)) = read_image_dimensions(&bytes) {
+                        look.width = Some(width);
+                        look.height = Some(height);
+                    }
+                    if needs_polygon {
+                        if let Some(asset) = collision_shapes_from_image(&bytes) {
+                            look.collision_polygon = Some(asset.polygon);
+                            look.collision_rectangles = asset.rectangles;
+                        }
+                    }
+                    if look.width.is_some() || look.collision_polygon.is_some() {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn hydrate_directory_sound_durations(path: &Path, project: &mut Project) {
+    let mut cache = BTreeMap::new();
+    for scene in &mut project.scenes {
+        for sprite in &mut scene.sprites {
+            for sound in &mut sprite.sounds {
+                if !sound.file_name.to_ascii_lowercase().ends_with(".mp3") {
+                    continue;
+                }
+                for candidate in [
+                    format!("{}/sounds/{}", scene.name, sound.file_name),
+                    format!("sounds/{}", sound.file_name),
+                ] {
+                    if let Some(duration) = cache.get(&candidate).copied().flatten() {
+                        sound.duration_seconds = Some(duration);
+                        break;
+                    }
+                    let Ok(mut file) = File::open(path.join(&candidate)) else {
+                        continue;
+                    };
+                    let duration = mp3_duration::from_read(&mut file)
+                        .ok()
+                        .map(|duration| duration.as_secs_f64());
+                    cache.insert(candidate.clone(), duration);
+                    if let Some(duration) = duration {
+                        sound.duration_seconds = Some(duration);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+}
+
 fn read_image_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
     image::ImageReader::new(std::io::Cursor::new(bytes))
         .with_guessed_format()
@@ -223,6 +324,25 @@ pub(crate) fn hydrate_collision_asset(
         return Ok(false);
     };
     if look.file_name.is_empty() {
+        return Ok(false);
+    }
+    if source_path.is_dir() {
+        for candidate in [
+            format!("{scene_name}/images/{}", look.file_name),
+            format!("images/{}", look.file_name),
+        ] {
+            let Ok(bytes) = std::fs::read(source_path.join(candidate)) else {
+                continue;
+            };
+            if let Some(asset) = collision_shapes_from_image(&bytes) {
+                project
+                    .visual_collision_cache
+                    .lock()
+                    .expect("cache visual envenenado")
+                    .insert(key, Arc::new(asset));
+                return Ok(true);
+            }
+        }
         return Ok(false);
     }
     let file = File::open(source_path).map_err(|error| ProjectError::Io(error.to_string()))?;

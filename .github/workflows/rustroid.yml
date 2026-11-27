@@ -71,6 +71,13 @@ jobs:
           test -s catroid/src/main/jniLibs/x86_64/libcatroid_android.so
       - name: Assemble app and instrumented test APK
         run: ./gradlew assembleCatroidDebug assembleCatroidDebugAndroidTest
+      - name: Run native runtime tests on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          script: ./gradlew connectedCatroidDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=org.catrobat.catroid.test.rust.RustroidRuntimeSessionTest,org.catrobat.catroid.test.rust.RustroidFormulaTest
       - name: Verify Rust libraries inside APK
         shell: bash
         run: |

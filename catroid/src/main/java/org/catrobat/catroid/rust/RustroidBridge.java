@@ -52,6 +52,33 @@ public final class RustroidBridge {
 		return nativeRunCatrobat(path, scene == null ? "" : scene, maxFrames);
 	}
 
+	public static String createRuntime(String projectPath, String scene) {
+		if (!AVAILABLE) {
+			return "{"status":"error","error":"native library unavailable"}";
+		}
+		return nativeCreateRuntime(projectPath, scene == null ? "" : scene);
+	}
+
+	public static String stepRuntime(long handle, String inputsJson) {
+		if (!AVAILABLE) {
+			return "{"status":"error","error":"native library unavailable"}";
+		}
+		return nativeStepRuntime(handle, inputsJson);
+	}
+
+	public static String closeRuntime(long handle) {
+		if (!AVAILABLE) {
+			return "{"status":"error","error":"native library unavailable"}";
+		}
+		return nativeCloseRuntime(handle);
+	}
+
+	private static native String nativeCreateRuntime(String projectPath, String scene);
+
+	private static native String nativeStepRuntime(long handle, String inputsJson);
+
+	private static native String nativeCloseRuntime(long handle);
+
 	private static native String nativeVersion();
 
 	private static native String nativeEvaluateTokens(String tokensJson);
