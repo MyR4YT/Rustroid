@@ -33,8 +33,9 @@ public class RustroidRuntimeSessionTest {
 	@Test
 	public void persistentRuntimeExecutesRealVariableBricks() throws Exception {
 		assertTrue(RustroidBridge.isAvailable());
-		Context context = InstrumentationRegistry.getInstrumentation().getContext();
-		File project = copyFixture(context, "rustroid-runtime.catrobat");
+		Context testContext = InstrumentationRegistry.getInstrumentation().getContext();
+		Context targetContext = InstrumentationRegistry.getInstrumentation().getTargetContext();
+		File project = copyFixture(testContext, targetContext, "rustroid-runtime.catrobat");
 		RustRuntimeSession session = RustRuntimeSession.create(project.getAbsolutePath(), "");
 		assertNotNull(session);
 		try {
@@ -48,9 +49,10 @@ public class RustroidRuntimeSessionTest {
 		}
 	}
 
-	private File copyFixture(Context context, String name) throws IOException {
-		File output = new File(context.getCacheDir(), name);
-		try (InputStream input = context.getAssets().open(name);
+	private static File copyFixture(Context assetsContext, Context outputContext, String assetName)
+			throws IOException {
+		File output = new File(outputContext.getCacheDir(), assetName);
+		try (InputStream input = assetsContext.getAssets().open(assetName);
 				FileOutputStream stream = new FileOutputStream(output)) {
 			byte[] buffer = new byte[8192];
 			int count;
