@@ -125,4 +125,4 @@ jobs:
           target: aosp_atd
           arch: x86_64
           emulator-boot-timeout: 900
-          script: ./gradlew connectedCatroidDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=org.catrobat.catroid.test.rust.RustroidRuntimeSessionTest,org.catrobat.catroid.test.rust.RustroidFormulaTest
+          script: ./gradlew connectedCatroidDebugAndroidTest -PfailOnAndroidTestFailure=true -Pandroid.testInstrumentationRunnerArguments.class=org.catrobat.catroid.test.rust.RustroidRuntimeSessionTest,org.catrobat.catroid.test.rust.RustroidFormulaTest

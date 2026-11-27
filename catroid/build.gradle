@@ -529,7 +529,9 @@ static def getGitCommitInfo() {
 }
 
 project.gradle.taskGraph.whenReady {
-    connectedCatroidDebugAndroidTest.ignoreFailures = true
+    if (!project.hasProperty('failOnAndroidTestFailure')) {
+        connectedCatroidDebugAndroidTest.ignoreFailures = true
+    }
 }
 
 tasks.register('copyAndroidNatives') {

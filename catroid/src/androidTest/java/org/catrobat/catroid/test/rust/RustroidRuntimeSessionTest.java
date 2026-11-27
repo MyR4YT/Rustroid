@@ -33,7 +33,7 @@ public class RustroidRuntimeSessionTest {
 	@Test
 	public void persistentRuntimeExecutesRealVariableBricks() throws Exception {
 		assertTrue(RustroidBridge.isAvailable());
-		Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+		Context context = InstrumentationRegistry.getInstrumentation().getContext();
 		File project = copyFixture(context, "rustroid-runtime.catrobat");
 		RustRuntimeSession session = RustRuntimeSession.create(project.getAbsolutePath(), "");
 		assertNotNull(session);
