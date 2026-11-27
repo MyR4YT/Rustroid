@@ -121,7 +121,8 @@ jobs:
       - name: Run native runtime tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
-          target: google_apis
+          api-level: 34
+          target: aosp_atd
           arch: x86_64
+          emulator-boot-timeout: 900
           script: ./gradlew connectedCatroidDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=org.catrobat.catroid.test.rust.RustroidRuntimeSessionTest,org.catrobat.catroid.test.rust.RustroidFormulaTest
