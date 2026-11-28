@@ -172,6 +172,7 @@ public class StageListener implements ApplicationListener {
 
 	private InputListener inputListener = null;
 	private RustStageController rustStageController;
+	private final RustFramePacer rustFramePacer = new RustFramePacer();
 
 	private Map<Sprite, ShowBubbleActor> bubbleActorMap = new HashMap<>();
 	private String screenshotName;
@@ -189,6 +190,7 @@ public class StageListener implements ApplicationListener {
 			rustStageController = null;
 		}
 		deltaActionTimeDivisor = 10f;
+		rustFramePacer.reset();
 
 		shapeRenderer = new ShapeRenderer();
 
@@ -417,6 +419,7 @@ public class StageListener implements ApplicationListener {
 		if (reloadProject) {
 			return;
 		}
+		rustFramePacer.reset();
 		paused = false;
 	}
 
@@ -688,12 +691,18 @@ public class StageListener implements ApplicationListener {
 
 	private void stepRustRuntime() {
 		try {
-			JSONObject snapshot = rustStageController.step();
-			String nativeScene = snapshot.optString("scene");
-			if (!nativeScene.isEmpty() && !nativeScene.equals(scene.getName())) {
-				switchRustVisualScene(nativeScene);
+			int steps = rustFramePacer.advance(Gdx.graphics.getDeltaTime());
+			for (int index = 0; index < steps && rustStageController != null; index++) {
+				JSONObject snapshot = rustStageController.step();
+				String nativeScene = snapshot.optString("scene");
+				if (!nativeScene.isEmpty() && !nativeScene.equals(scene.getName())) {
+					switchRustVisualScene(nativeScene);
+				}
+				rustStageController.applySnapshot(stage, sprites, snapshot);
 			}
-			rustStageController.applySnapshot(stage, sprites, snapshot);
+			if (rustStageController != null) {
+				rustStageController.interpolateVisuals(rustFramePacer.getInterpolationAlpha());
+			}
 		} catch (Exception exception) {
 			Log.e("StageListener", "RUST_RUNTIME_FALLBACK during step", exception);
 			rustStageController.close();

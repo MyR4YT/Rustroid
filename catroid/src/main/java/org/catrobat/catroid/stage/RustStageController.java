@@ -44,6 +44,8 @@ public final class RustStageController {
 	private final Map<String, Sprite> visualSprites = new HashMap<>();
 	private final Map<String, Sprite> clones = new HashMap<>();
 	private final Map<String, Label> textOverlays = new HashMap<>();
+	private final Map<String, VisualPose> previousPoses = new HashMap<>();
+	private final Map<String, VisualPose> currentPoses = new HashMap<>();
 	private final com.badlogic.gdx.graphics.g2d.BitmapFont overlayFont =
 			new com.badlogic.gdx.graphics.g2d.BitmapFont();
 	private List<Sprite> definitions = new ArrayList<>();
@@ -69,6 +71,8 @@ public final class RustStageController {
 		visualSprites.clear();
 		clones.clear();
 		textOverlays.clear();
+		previousPoses.clear();
+		currentPoses.clear();
 		for (Sprite sprite : definitions) {
 			visualSprites.put(sprite.getName(), sprite);
 		}
@@ -80,6 +84,7 @@ public final class RustStageController {
 	}
 
 	public void applySnapshot(Stage stage, List<Sprite> sprites, JSONObject snapshot) throws JSONException {
+		updatePoses(snapshot.getJSONArray("sprites"));
 		syncSprites(stage, sprites, snapshot.getJSONArray("sprites"));
 		syncTextOverlays(stage, snapshot.optJSONArray("textOverlays"));
 		syncSounds(snapshot.optJSONArray("newSounds"), false);
@@ -92,6 +97,45 @@ public final class RustStageController {
 				Log.w(TAG, "RUST_RUNTIME_UNSUPPORTED " + current);
 			}
 		}
+	}
+
+	private void updatePoses(JSONArray states) {
+		previousPoses.clear();
+		previousPoses.putAll(currentPoses);
+		currentPoses.clear();
+		for (int index = 0; index < states.length(); index++) {
+			JSONObject state = states.optJSONObject(index);
+			if (state != null) {
+				currentPoses.put(state.optString("name"), new VisualPose(
+						state.optDouble("x"), state.optDouble("y"), state.optDouble("direction", 90.0)));
+			}
+		}
+		if (previousPoses.isEmpty()) {
+			previousPoses.putAll(currentPoses);
+		}
+	}
+
+	public void interpolateVisuals(double alpha) {
+		double fraction = Math.max(0.0, Math.min(1.0, alpha));
+		for (Map.Entry<String, VisualPose> entry : currentPoses.entrySet()) {
+			VisualPose previous = previousPoses.get(entry.getKey());
+			Sprite sprite = visualSprites.get(entry.getKey());
+			if (previous == null || sprite == null) {
+				continue;
+			}
+			VisualPose current = entry.getValue();
+			sprite.look.setXInUserInterfaceDimensionUnit(
+					(float) interpolate(previous.x, current.x, fraction));
+			sprite.look.setYInUserInterfaceDimensionUnit(
+					(float) interpolate(previous.y, current.y, fraction));
+			double directionDelta = ((current.direction - previous.direction + 540.0) % 360.0) - 180.0;
+			sprite.look.setMotionDirectionInUserInterfaceDimensionUnit(
+					(float) (previous.direction + directionDelta * fraction));
+		}
+	}
+
+	private static double interpolate(double previous, double current, double fraction) {
+		return previous + (current - previous) * fraction;
 	}
 
 	private void syncSprites(Stage stage, List<Sprite> sprites, JSONArray states) throws JSONException {
@@ -289,6 +333,18 @@ public final class RustStageController {
 			session.close();
 			textOverlays.clear();
 			overlayFont.dispose();
+		}
+	}
+
+	private static final class VisualPose {
+		private final double x;
+		private final double y;
+		private final double direction;
+
+		private VisualPose(double x, double y, double direction) {
+			this.x = x;
+			this.y = y;
+			this.direction = direction;
 		}
 	}
 

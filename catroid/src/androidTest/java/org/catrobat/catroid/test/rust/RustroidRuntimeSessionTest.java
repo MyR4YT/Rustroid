@@ -18,6 +18,7 @@ import org.catrobat.catroid.formulaeditor.UserList;
 import org.catrobat.catroid.formulaeditor.UserVariable;
 import org.catrobat.catroid.rust.RustRuntimeSession;
 import org.catrobat.catroid.rust.RustroidBridge;
+import org.catrobat.catroid.stage.RustFramePacer;
 import org.catrobat.catroid.stage.RustUserDataSync;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -85,6 +86,29 @@ public class RustroidRuntimeSessionTest {
 		} finally {
 			session.close();
 		}
+	}
+
+	@Test
+	public void framePacerKeepsLogicRateIndependentFromRenderRate() {
+		assertEquals(60, simulateFrames(30, 30));
+		assertEquals(60, simulateFrames(60, 60));
+		int highRefreshSteps = simulateFrames(144, 144);
+		assertTrue(String.valueOf(highRefreshSteps), highRefreshSteps >= 59 && highRefreshSteps <= 60);
+
+		RustFramePacer pacer = new RustFramePacer();
+		assertEquals(8, pacer.advance(1.0f));
+		assertTrue(pacer.getInterpolationAlpha() >= 0.0 && pacer.getInterpolationAlpha() < 1.0);
+		pacer.reset();
+		assertEquals(0.0, pacer.getInterpolationAlpha(), 0.0);
+	}
+
+	private static int simulateFrames(int fps, int frameCount) {
+		RustFramePacer pacer = new RustFramePacer();
+		int steps = 0;
+		for (int frame = 0; frame < frameCount; frame++) {
+			steps += pacer.advance(1.0f / fps);
+		}
+		return steps;
 	}
 
 	@Test
