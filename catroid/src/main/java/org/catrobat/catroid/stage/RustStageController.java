@@ -39,6 +39,7 @@ import java.util.Set;
 /** Aplica snapshots Rust aos atores libGDX sem iniciar nenhum script Java. */
 public final class RustStageController {
 	private static final String TAG = "RustStageController";
+	private final Project project;
 	private final RustRuntimeSession session;
 	private final Map<String, Sprite> visualSprites = new HashMap<>();
 	private final Map<String, Sprite> clones = new HashMap<>();
@@ -48,7 +49,8 @@ public final class RustStageController {
 	private List<Sprite> definitions = new ArrayList<>();
 	private String lastUnsupported = "";
 
-	private RustStageController(RustRuntimeSession session) {
+	private RustStageController(Project project, RustRuntimeSession session) {
+		this.project = project;
 		this.session = session;
 	}
 
@@ -59,7 +61,7 @@ public final class RustStageController {
 			return null;
 		}
 		Log.i(TAG, "RUST_RUNTIME_ACTIVE scene=" + scene.getName());
-		return new RustStageController(session);
+		return new RustStageController(project, session);
 	}
 
 	public void resetVisuals(Scene scene, List<Sprite> sprites) {
@@ -278,9 +280,16 @@ public final class RustStageController {
 	}
 
 	public void close() {
-		session.close();
-		textOverlays.clear();
-		overlayFont.dispose();
+		try {
+			JSONObject snapshot = session.exportUserData();
+			RustUserDataSync.sync(project, snapshot.optJSONObject("userData"));
+		} catch (IOException exception) {
+			Log.w(TAG, "Could not synchronize Rust user data with the editor", exception);
+		} finally {
+			session.close();
+			textOverlays.clear();
+			overlayFont.dispose();
+		}
 	}
 
 	private interface FloatSetter {

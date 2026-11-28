@@ -1,11 +1,14 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::JoinHandle;
 
-use catroid_project::{load_project, Execution, RuntimeEvent, StepRunner};
+use catroid_core::Value;
+use catroid_project::{
+    load_project, EditorUserDataSnapshot, Execution, RuntimeEvent, StepRunner,
+};
 use jni::objects::{JClass, JString};
 use jni::sys::{jlong, jstring};
 use jni::JNIEnv;
@@ -19,6 +22,7 @@ static RUNTIMES: OnceLock<Mutex<HashMap<i64, Arc<Mutex<RuntimeSession>>>>> = Onc
 
 enum RuntimeCommand {
     Step(String),
+    ExportUserData,
     Close,
 }
 
@@ -77,11 +81,90 @@ fn queue_inputs(execution: &mut Execution, input: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn snapshot_json(execution: &mut Execution) -> String {
+fn value_json(value: &Value) -> JsonValue {
+    match value {
+        Value::Number(number) if number.is_finite() => json!(number),
+        Value::Number(_) => JsonValue::String(value.to_java_string()),
+        Value::Text(text) => json!(text),
+        Value::List(values) => JsonValue::Array(values.iter().map(value_json).collect()),
+    }
+}
+
+fn variables_json(values: &BTreeMap<String, Value>) -> JsonValue {
+    JsonValue::Object(
+        values
+            .iter()
+            .map(|(name, value)| (name.clone(), value_json(value)))
+            .collect(),
+    )
+}
+
+fn lists_json(values: &BTreeMap<String, Vec<Value>>) -> JsonValue {
+    JsonValue::Object(
+        values
+            .iter()
+            .map(|(name, values)| {
+                (
+                    name.clone(),
+                    JsonValue::Array(values.iter().map(value_json).collect()),
+                )
+            })
+            .collect(),
+    )
+}
+
+fn user_data_json(snapshot: &EditorUserDataSnapshot) -> JsonValue {
+    let mut scenes = serde_json::Map::new();
+    for scene in snapshot
+        .scene_variables
+        .keys()
+        .chain(snapshot.scene_lists.keys())
+    {
+        if scenes.contains_key(scene) {
+            continue;
+        }
+        let sprite_variables = snapshot
+            .scene_variables
+            .get(scene)
+            .map(|sprites| {
+                sprites
+                    .iter()
+                    .map(|(sprite, values)| (sprite.clone(), variables_json(values)))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let sprite_lists = snapshot
+            .scene_lists
+            .get(scene)
+            .map(|sprites| {
+                sprites
+                    .iter()
+                    .map(|(sprite, values)| (sprite.clone(), lists_json(values)))
+                    .collect()
+            })
+            .unwrap_or_default();
+        scenes.insert(
+            scene.clone(),
+            json!({
+                "spriteVariables": JsonValue::Object(sprite_variables),
+                "spriteLists": JsonValue::Object(sprite_lists),
+            }),
+        );
+    }
+    json!({
+        "globalVariables": variables_json(&snapshot.global_variables),
+        "globalLists": lists_json(&snapshot.global_lists),
+        "scenes": JsonValue::Object(scenes),
+    })
+}
+
+fn snapshot_json(execution: &mut Execution, include_user_data: bool) -> String {
+    let include_user_data = include_user_data || execution.is_finished();
     let sounds = execution.take_sound_events();
     let stopped_sounds = execution.take_sound_stop_events();
     execution.clear_transient_history();
     let snapshot = execution.visual_frame_snapshot();
+    let user_data = include_user_data.then(|| execution.editor_user_data_snapshot());
     let sprites: Vec<JsonValue> = snapshot
         .instances
         .iter()
@@ -151,7 +234,7 @@ fn snapshot_json(execution: &mut Execution) -> String {
         .filter(|assertion| assertion.passed)
         .count();
     let succeeded = snapshot.report.succeeded();
-    json!({
+    let mut output = json!({
         "status": "ok",
         "scene": &snapshot.scene_name,
         "sprites": sprites,
@@ -168,8 +251,11 @@ fn snapshot_json(execution: &mut Execution) -> String {
         "passedAssertions": passed_assertions,
         "errors": &snapshot.report.errors,
         "unsupportedBricks": &snapshot.report.unsupported_bricks,
-    })
-    .to_string()
+    });
+    if let Some(user_data) = user_data {
+        output["userData"] = user_data_json(&user_data);
+    }
+    output.to_string()
 }
 
 fn create_runtime(path: &str, scene: Option<&str>) -> Result<i64, String> {
@@ -198,7 +284,10 @@ fn create_runtime(path: &str, scene: Option<&str>) -> Result<i64, String> {
                             let _ = response_tx.send(error_json(error).to_string());
                             return false;
                         }
-                        response_tx.send(snapshot_json(execution)).is_err()
+                        response_tx.send(snapshot_json(execution, false)).is_err()
+                    }
+                    Ok(RuntimeCommand::ExportUserData) => {
+                        response_tx.send(snapshot_json(execution, true)).is_err()
                     }
                     Ok(RuntimeCommand::Close) | Err(_) => {
                         execution.finish();
@@ -221,7 +310,7 @@ fn create_runtime(path: &str, scene: Option<&str>) -> Result<i64, String> {
     Ok(handle)
 }
 
-fn step_runtime(handle: i64, input: &str) -> Result<String, String> {
+fn request_runtime(handle: i64, command: RuntimeCommand) -> Result<String, String> {
     let session = runtimes()
         .lock()
         .map_err(|_| "registry de runtimes envenenado".to_owned())?
@@ -233,12 +322,20 @@ fn step_runtime(handle: i64, input: &str) -> Result<String, String> {
         .map_err(|_| "sessão de runtime envenenada".to_owned())?;
     session
         .commands
-        .send(RuntimeCommand::Step(input.to_owned()))
+        .send(command)
         .map_err(|_| "runtime Rust já encerrado".to_owned())?;
     session
         .responses
         .recv()
         .map_err(|_| "runtime Rust encerrou sem snapshot".to_owned())
+}
+
+fn step_runtime(handle: i64, input: &str) -> Result<String, String> {
+    request_runtime(handle, RuntimeCommand::Step(input.to_owned()))
+}
+
+fn export_user_data(handle: i64) -> Result<String, String> {
+    request_runtime(handle, RuntimeCommand::ExportUserData)
 }
 
 fn close_runtime(handle: i64) -> Result<bool, String> {
@@ -294,6 +391,19 @@ pub extern "system" fn Java_org_catrobat_catroid_rust_RustroidBridge_nativeStepR
             Err(error) => return error_json(error).to_string(),
         };
         step_runtime(handle, &input).unwrap_or_else(|error| error_json(error).to_string())
+    }))
+    .unwrap_or_else(|_| panic_json());
+    into_jni_string(&mut env, output)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_org_catrobat_catroid_rust_RustroidBridge_nativeExportRuntimeUserData(
+    mut env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+) -> jstring {
+    let output = catch_unwind(AssertUnwindSafe(|| {
+        export_user_data(handle).unwrap_or_else(|error| error_json(error).to_string())
     }))
     .unwrap_or_else(|_| panic_json());
     into_jni_string(&mut env, output)
@@ -382,6 +492,10 @@ mod tests {
         extract_fixture(&root, &fixture);
 
         let handle = create_runtime(root.to_str().unwrap(), Some("")).unwrap();
+        let exported: JsonValue =
+            serde_json::from_str(&export_user_data(handle).unwrap()).unwrap();
+        assert_eq!(exported["status"], "ok");
+        assert!(exported["userData"]["globalLists"].is_object());
         let mut snapshot = JsonValue::Null;
         for _ in 0..200 {
             snapshot = serde_json::from_str(&step_runtime(handle, "[]").unwrap()).unwrap();
@@ -394,6 +508,27 @@ mod tests {
         assert_eq!(snapshot["succeeded"], true);
         assert_eq!(snapshot["assertions"], 28);
         assert_eq!(snapshot["passedAssertions"], 28);
+        let global_has_values = snapshot["userData"]["globalLists"]
+            .as_object()
+            .unwrap()
+            .values()
+            .any(|values| values.as_array().is_some_and(|values| !values.is_empty()));
+        let local_has_values = snapshot["userData"]["scenes"]
+            .as_object()
+            .unwrap()
+            .values()
+            .any(|scene| {
+                scene["spriteLists"].as_object().is_some_and(|sprites| {
+                    sprites.values().any(|lists| {
+                        lists.as_object().is_some_and(|lists| {
+                            lists.values().any(|values| {
+                                values.as_array().is_some_and(|values| !values.is_empty())
+                            })
+                        })
+                    })
+                })
+            });
+        assert!(global_has_values || local_has_values, "{}", snapshot["userData"]);
         assert!(close_runtime(handle).unwrap());
         let _ = std::fs::remove_dir_all(root);
     }

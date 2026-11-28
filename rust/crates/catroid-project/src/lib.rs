@@ -17,8 +17,8 @@ pub use model::{
     UserDataDeclarations, VariableBinding, VariableScope,
 };
 pub use runner::{
-    AssertionResult, Execution, FrameSnapshot, HeadlessRunner, RunReport, SoundEvent, SoundStopEvent,
-    SpriteState, TextOverlayState, VisualInstance,
+    AssertionResult, EditorUserDataSnapshot, Execution, FrameSnapshot, HeadlessRunner, RunReport,
+    SoundEvent, SoundStopEvent, SpriteState, TextOverlayState, VisualInstance,
 };
 pub use scheduler::{StepRunner, DEFAULT_MAX_FRAMES, DEFAULT_MAX_STEPS};
 pub use xml::{load_catrobat, load_project, load_project_directory, parse_project};

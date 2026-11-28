@@ -66,6 +66,13 @@ public final class RustroidBridge {
 		return nativeStepRuntime(handle, inputsJson);
 	}
 
+	public static String exportRuntimeUserData(long handle) {
+		if (!AVAILABLE) {
+			return "{\"status\":\"error\",\"error\":\"native library unavailable\"}";
+		}
+		return nativeExportRuntimeUserData(handle);
+	}
+
 	public static String closeRuntime(long handle) {
 		if (!AVAILABLE) {
 			return "{\"status\":\"error\",\"error\":\"native library unavailable\"}";
@@ -76,6 +83,8 @@ public final class RustroidBridge {
 	private static native String nativeCreateRuntime(String projectPath, String scene);
 
 	private static native String nativeStepRuntime(long handle, String inputsJson);
+
+	private static native String nativeExportRuntimeUserData(long handle);
 
 	private static native String nativeCloseRuntime(long handle);
 

@@ -23,6 +23,7 @@ public final class RustRuntimeSession implements Closeable {
 	private static final String TAG = "RustRuntimeSession";
 	private long handle;
 	private JSONArray pendingInputs = new JSONArray();
+	private JSONObject lastSnapshot;
 
 	private RustRuntimeSession(long handle) {
 		this.handle = handle;
@@ -84,9 +85,29 @@ public final class RustRuntimeSession implements Closeable {
 			if (!"ok".equals(snapshot.optString("status"))) {
 				throw new IOException(snapshot.optString("error", "Rust runtime step failed"));
 			}
+			lastSnapshot = snapshot;
 			return snapshot;
 		} catch (JSONException exception) {
 			throw new IOException("Invalid Rust snapshot", exception);
+		}
+	}
+
+	public synchronized JSONObject exportUserData() throws IOException {
+		if (lastSnapshot != null && lastSnapshot.optBoolean("finished") && lastSnapshot.has("userData")) {
+			return lastSnapshot;
+		}
+		if (handle == 0) {
+			throw new IOException("Rust runtime is closed");
+		}
+		try {
+			JSONObject snapshot = new JSONObject(RustroidBridge.exportRuntimeUserData(handle));
+			if (!"ok".equals(snapshot.optString("status"))) {
+				throw new IOException(snapshot.optString("error", "Rust user data export failed"));
+			}
+			lastSnapshot = snapshot;
+			return snapshot;
+		} catch (JSONException exception) {
+			throw new IOException("Invalid Rust user data snapshot", exception);
 		}
 	}
 

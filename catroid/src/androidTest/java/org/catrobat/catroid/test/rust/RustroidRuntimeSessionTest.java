@@ -11,8 +11,15 @@ package org.catrobat.catroid.test.rust;
 
 import android.content.Context;
 
+import org.catrobat.catroid.content.Project;
+import org.catrobat.catroid.content.Scene;
+import org.catrobat.catroid.content.Sprite;
+import org.catrobat.catroid.formulaeditor.UserList;
+import org.catrobat.catroid.formulaeditor.UserVariable;
 import org.catrobat.catroid.rust.RustRuntimeSession;
 import org.catrobat.catroid.rust.RustroidBridge;
+import org.catrobat.catroid.stage.RustUserDataSync;
+import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -21,6 +28,8 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Arrays;
+import java.util.Iterator;
 
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
@@ -70,9 +79,77 @@ public class RustroidRuntimeSessionTest {
 			assertTrue(snapshot.toString(), snapshot.optBoolean("succeeded"));
 			assertEquals(28, snapshot.getInt("assertions"));
 			assertEquals(28, snapshot.getInt("passedAssertions"));
+			JSONObject exported = session.exportUserData();
+			JSONObject userData = exported.getJSONObject("userData");
+			assertTrue(exported.toString(), containsNonEmptyList(userData));
 		} finally {
 			session.close();
 		}
+	}
+
+	@Test
+	public void editorSyncCopiesGlobalAndLocalValues() throws Exception {
+		Project project = new Project();
+		project.setName("Editor sync");
+		Scene scene = new Scene("Scene", project);
+		Sprite sprite = new Sprite("Hero");
+		scene.addSprite(sprite);
+		project.addScene(scene);
+
+		UserList globalList = new UserList("inventory");
+		UserList localList = new UserList("items");
+		UserVariable globalVariable = new UserVariable("coins");
+		UserVariable localVariable = new UserVariable("lives");
+		project.addUserList(globalList);
+		project.addUserVariable(globalVariable);
+		sprite.addUserList(localList);
+		sprite.addUserVariable(localVariable);
+
+		JSONObject userData = new JSONObject();
+		userData.put("globalLists", new JSONObject().put("inventory",
+				new JSONArray().put(1.0).put("sword")));
+		userData.put("globalVariables", new JSONObject().put("coins", 7.0));
+		JSONObject sceneData = new JSONObject();
+		sceneData.put("spriteLists", new JSONObject().put("Hero",
+				new JSONObject().put("items", new JSONArray().put(2.0).put("key"))));
+		sceneData.put("spriteVariables", new JSONObject().put("Hero",
+				new JSONObject().put("lives", 3.0)));
+		userData.put("scenes", new JSONObject().put("Scene", sceneData));
+
+		RustUserDataSync.sync(project, userData);
+
+		assertEquals(Arrays.asList(1.0, "sword"), globalList.getValue());
+		assertEquals(Arrays.asList(2.0, "key"), localList.getValue());
+		assertEquals(7.0, (Double) globalVariable.getValue(), 0.0);
+		assertEquals(3.0, (Double) localVariable.getValue(), 0.0);
+	}
+
+	private static boolean containsNonEmptyList(JSONObject userData) throws Exception {
+		if (containsNonEmptyListValue(userData.getJSONObject("globalLists"))) {
+			return true;
+		}
+		JSONObject scenes = userData.getJSONObject("scenes");
+		Iterator<String> sceneNames = scenes.keys();
+		while (sceneNames.hasNext()) {
+			JSONObject spriteLists = scenes.getJSONObject(sceneNames.next()).getJSONObject("spriteLists");
+			Iterator<String> sprites = spriteLists.keys();
+			while (sprites.hasNext()) {
+				if (containsNonEmptyListValue(spriteLists.getJSONObject(sprites.next()))) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	private static boolean containsNonEmptyListValue(JSONObject lists) throws Exception {
+		Iterator<String> names = lists.keys();
+		while (names.hasNext()) {
+			if (lists.getJSONArray(names.next()).length() > 0) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static File copyFixture(Context assetsContext, Context outputContext, String assetName)

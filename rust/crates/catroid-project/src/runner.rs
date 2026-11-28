@@ -21,6 +21,14 @@ pub struct FrameSnapshot {
     pub report: RunReport,
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct EditorUserDataSnapshot {
+    pub global_variables: BTreeMap<String, Value>,
+    pub global_lists: BTreeMap<String, Vec<Value>>,
+    pub scene_variables: BTreeMap<String, BTreeMap<String, BTreeMap<String, Value>>>,
+    pub scene_lists: BTreeMap<String, BTreeMap<String, BTreeMap<String, Vec<Value>>>>,
+}
+
 #[derive(Debug, Clone)]
 pub struct HeadlessRunner {
     seed: u64,
@@ -537,6 +545,30 @@ impl Execution {
 
     pub fn queue_input(&mut self, event: crate::events::RuntimeEvent) {
         self.pending_input_events.push(event);
+    }
+
+    pub fn editor_user_data_snapshot(&self) -> EditorUserDataSnapshot {
+        let mut scene_variables = BTreeMap::new();
+        let mut scene_lists = BTreeMap::new();
+        for (scene, (variables, lists)) in &self.scene_local_backups {
+            scene_variables.insert(scene.clone(), variables.clone());
+            scene_lists.insert(scene.clone(), owned_local_lists(lists));
+        }
+        if let Some(scene) = self.current_scene_name() {
+            let (variables, lists) = self.persistent_locals();
+            scene_variables.insert(scene.to_owned(), variables);
+            scene_lists.insert(scene.to_owned(), owned_local_lists(&lists));
+        }
+        EditorUserDataSnapshot {
+            global_variables: self.globals.clone(),
+            global_lists: owned_lists(&self.global_lists),
+            scene_variables,
+            scene_lists,
+        }
+    }
+
+    pub fn is_finished(&self) -> bool {
+        self.report.finished
     }
 
     pub fn finish(&mut self) {
