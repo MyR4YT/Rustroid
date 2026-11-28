@@ -320,16 +320,7 @@ mod tests {
 
     use super::*;
 
-    #[test]
-    fn sessao_persistente_avanca_um_projeto_descompactado() {
-        let root = std::env::temp_dir().join(format!(
-            "rustroid-live-session-{}",
-            std::process::id()
-        ));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
-        let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../catroid-project/tests/fixtures/Pong_Starter.catrobat");
+    fn extract_fixture(root: &Path, fixture: &Path) {
         let mut archive = zip::ZipArchive::new(File::open(fixture).unwrap()).unwrap();
         for index in 0..archive.len() {
             let mut entry = archive.by_index(index).unwrap();
@@ -345,7 +336,19 @@ mod tests {
                 std::io::copy(&mut entry, &mut file).unwrap();
             }
         }
-        drop(archive);
+    }
+
+    #[test]
+    fn sessao_persistente_avanca_um_projeto_descompactado() {
+        let root = std::env::temp_dir().join(format!(
+            "rustroid-live-session-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../catroid-project/tests/fixtures/Pong_Starter.catrobat");
+        extract_fixture(&root, &fixture);
 
         let handle = create_runtime(root.to_str().unwrap(), Some("")).unwrap();
         let first: JsonValue = serde_json::from_str(&step_runtime(handle, "[]").unwrap()).unwrap();
@@ -363,6 +366,35 @@ mod tests {
         assert!(second["executedBricks"].as_u64().unwrap() > 0);
         assert!(close_runtime(handle).unwrap());
         assert!(!close_runtime(handle).unwrap());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn sessao_persistente_entrega_snapshot_terminal_com_listas() {
+        let root = std::env::temp_dir().join(format!(
+            "rustroid-live-lists-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../catroid-project/tests/fixtures/testInsertIntoList.catrobat");
+        extract_fixture(&root, &fixture);
+
+        let handle = create_runtime(root.to_str().unwrap(), Some("")).unwrap();
+        let mut snapshot = JsonValue::Null;
+        for _ in 0..200 {
+            snapshot = serde_json::from_str(&step_runtime(handle, "[]").unwrap()).unwrap();
+            if snapshot["finished"].as_bool().unwrap_or(false) {
+                break;
+            }
+        }
+        assert_eq!(snapshot["status"], "ok");
+        assert_eq!(snapshot["finished"], true);
+        assert_eq!(snapshot["succeeded"], true);
+        assert_eq!(snapshot["assertions"], 28);
+        assert_eq!(snapshot["passedAssertions"], 28);
+        assert!(close_runtime(handle).unwrap());
         let _ = std::fs::remove_dir_all(root);
     }
 }

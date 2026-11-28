@@ -849,6 +849,9 @@ fn run_scheduler_observed(
             dispatch_pending_events(execution, &subscriptions, &mut tasks);
         }
         if execution.report.finished {
+            // FinishStage também precisa entregar o estado terminal para uma
+            // sessão live; sem este callback, o worker fecha antes do último snapshot.
+            observer(execution);
             break;
         }
         if step_limit {
