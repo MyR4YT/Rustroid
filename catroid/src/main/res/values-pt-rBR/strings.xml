@@ -516,6 +516,9 @@
     <string formatted="false" name="error_no_files_found">Nenhum arquivo de projeto encontrado.</string>
     <string formatted="false" name="import_sprite_from_project_launcher">Importar objeto de um projeto local</string>
     <!-- ProjectOptionsFragment -->
+    <string formatted="false" name="project_options_tps">Passos lógicos por segundo (TPS)</string>
+    <string formatted="false" name="project_options_tps_help">60 mantém a lógica em tempo real. 0 = ilimitado e tenta desativar o VSync (depende do aparelho).</string>
+    <string formatted="false" name="project_options_tps_error">Use um número inteiro maior ou igual a 0.</string>
     <string formatted="false" name="project_options_description">Descrição</string>
     <string formatted="false" name="project_options_notes_and_credits">Notas e créditos</string>
     <string formatted="false" name="project_options_tags">Tags</string>

@@ -621,6 +621,9 @@
     <string formatted="false" name="import_sprite_from_project_launcher">Import Object from Local Project</string>
 
     <!-- ProjectOptionsFragment -->
+    <string formatted="false" name="project_options_tps">Logic ticks per second (TPS)</string>
+    <string formatted="false" name="project_options_tps_help">60 keeps real-time logic. 0 = unlimited and requests VSync off (device support varies).</string>
+    <string formatted="false" name="project_options_tps_error">Use an integer of 0 or greater.</string>
     <string formatted="false" name="project_options_description">Description</string>
     <string formatted="false" name="project_options_notes_and_credits">Notes and credits</string>
     <string formatted="false" name="project_options_tags">Tags</string>

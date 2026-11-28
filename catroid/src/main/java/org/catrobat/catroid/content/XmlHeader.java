@@ -55,6 +55,9 @@ public class XmlHeader implements Serializable {
 	public boolean scenesEnabled = true;
 	private String listeningLanguageTag = "";
 
+	@XStreamAlias("ticksPerSecond")
+	private int ticksPerSecond = 60;
+
 	// Stable identifier persisted in code.xml for future-proofing (e.g. shortcut IDs).
 	// Lazily generated on first access; older projects will get a UUID assigned on next save.
 	private String projectUuid;
@@ -269,6 +272,17 @@ public class XmlHeader implements Serializable {
 
 	public void setApplicationBuildType(String applicationBuildType) {
 		this.applicationBuildType = applicationBuildType;
+	}
+
+	public int getTicksPerSecond() {
+		return Math.max(0, ticksPerSecond);
+	}
+
+	public void setTicksPerSecond(int ticksPerSecond) {
+		if (ticksPerSecond < 0) {
+			throw new IllegalArgumentException("Ticks per second cannot be negative");
+		}
+		this.ticksPerSecond = ticksPerSecond;
 	}
 
 	public String getListeningLanguageTag() {

@@ -196,6 +196,11 @@ public class StageListener implements ApplicationListener {
 
 		project = ProjectManager.getInstance().getCurrentProject();
 		scene = ProjectManager.getInstance().getCurrentlyPlayingScene();
+		int rustTps = project.getXmlHeader().getTicksPerSecond();
+		rustFramePacer.setTargetTps(rustTps);
+		boolean swapIntervalApplied = RustVsyncController.ensureSwapInterval(rustTps > 0 ? 1 : 0);
+		Log.i(StageListener.class.getSimpleName(),
+				"RUST_TPS target=" + rustTps + " swapIntervalApplied=" + swapIntervalApplied);
 
 		if (stage == null) {
 			createNewStage();
@@ -558,6 +563,9 @@ public class StageListener implements ApplicationListener {
 		float color = cameraManager != null && cameraManager.getPreviewVisible() ? 0f : 1f;
 		Gdx.gl20.glClearColor(color, color, color, 0f);
 		Gdx.gl20.glClear(GL20.GL_COLOR_BUFFER_BIT);
+		if (rustFramePacer.isUnlimited()) {
+			RustVsyncController.ensureSwapInterval(0);
+		}
 
 		if (reloadProject) {
 			stage.clear();

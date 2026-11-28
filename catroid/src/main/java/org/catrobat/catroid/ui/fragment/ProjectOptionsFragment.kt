@@ -94,6 +94,7 @@ class ProjectOptionsFragment : Fragment() {
         setupNameInputLayout()
         setupDescriptionInputLayout()
         setupNotesAndCreditsInputLayout()
+        setupProjectTps()
         addTags()
         setupProjectAspectRatio()
         setupProjectSaveExternal()
@@ -125,6 +126,23 @@ class ProjectOptionsFragment : Fragment() {
 
     private fun setupNotesAndCreditsInputLayout() {
         binding.projectOptionsNotesAndCreditsLayout.editText?.setText(project?.notesAndCredits)
+    }
+
+    private fun setupProjectTps() {
+        binding.projectOptionsTpsLayout.editText?.setText(
+            project?.xmlHeader?.ticksPerSecond?.toString()
+        )
+    }
+
+    private fun saveProjectTps() {
+        val text = binding.projectOptionsTpsLayout.editText?.text.toString().trim()
+        val tps = text.toIntOrNull()
+        if (tps == null || tps < 0) {
+            binding.projectOptionsTpsLayout.error = getString(R.string.project_options_tps_error)
+            return
+        }
+        binding.projectOptionsTpsLayout.error = null
+        project?.xmlHeader?.ticksPerSecond = tps
     }
 
     private fun addTags() {
@@ -218,6 +236,7 @@ class ProjectOptionsFragment : Fragment() {
         setProjectName()
         saveDescription()
         saveCreditsAndNotes()
+        saveProjectTps()
         saveProjectSerial(project, requireContext())
     }
 
@@ -228,6 +247,7 @@ class ProjectOptionsFragment : Fragment() {
         binding.projectOptionsNameLayout.editText?.setText(project?.name)
         setupDescriptionInputLayout()
         setupNotesAndCreditsInputLayout()
+        setupProjectTps()
 
         addTags()
         hideBottomBar(requireActivity())

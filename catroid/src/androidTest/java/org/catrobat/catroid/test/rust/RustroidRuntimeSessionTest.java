@@ -16,6 +16,7 @@ import org.catrobat.catroid.content.Scene;
 import org.catrobat.catroid.content.Sprite;
 import org.catrobat.catroid.formulaeditor.UserList;
 import org.catrobat.catroid.formulaeditor.UserVariable;
+import org.catrobat.catroid.io.XstreamSerializer;
 import org.catrobat.catroid.rust.RustRuntimeSession;
 import org.catrobat.catroid.rust.RustroidBridge;
 import org.catrobat.catroid.stage.RustFramePacer;
@@ -122,6 +123,14 @@ public class RustroidRuntimeSessionTest {
 		int highRefreshSteps = simulateFrames(144, 144);
 		assertTrue(String.valueOf(highRefreshSteps), highRefreshSteps >= 59 && highRefreshSteps <= 60);
 
+		RustFramePacer highTps = new RustFramePacer();
+		highTps.setTargetTps(120);
+		assertEquals(120, simulateFrames(highTps, 60, 60));
+		highTps.setTargetTps(0);
+		assertTrue(highTps.isUnlimited());
+		assertEquals(1, highTps.advance(0.00001f));
+		assertEquals(1.0, highTps.getInterpolationAlpha(), 0.0);
+
 		RustFramePacer pacer = new RustFramePacer();
 		assertEquals(8, pacer.advance(1.0f));
 		assertTrue(pacer.getInterpolationAlpha() >= 0.0 && pacer.getInterpolationAlpha() < 1.0);
@@ -130,12 +139,32 @@ public class RustroidRuntimeSessionTest {
 	}
 
 	private static int simulateFrames(int fps, int frameCount) {
-		RustFramePacer pacer = new RustFramePacer();
+		return simulateFrames(new RustFramePacer(), fps, frameCount);
+	}
+
+	private static int simulateFrames(RustFramePacer pacer, int fps, int frameCount) {
 		int steps = 0;
 		for (int frame = 0; frame < frameCount; frame++) {
 			steps += pacer.advance(1.0f / fps);
 		}
 		return steps;
+	}
+
+	@Test
+	public void tpsSettingIsSerializedAndZeroRoundTrips() {
+		Context targetContext = InstrumentationRegistry.getInstrumentation().getTargetContext();
+		Project project = new Project(targetContext, "TPS serialization");
+		assertEquals(60, project.getXmlHeader().getTicksPerSecond());
+		project.getXmlHeader().setTicksPerSecond(0);
+		XstreamSerializer serializer = XstreamSerializer.getInstance();
+		String xml = serializer.getXmlAsStringFromProject(project);
+		assertTrue(xml, xml.contains("<ticksPerSecond>0</ticksPerSecond>"));
+		Project restored = (Project) serializer.getXstream().fromXML(xml);
+		assertEquals(0, restored.getXmlHeader().getTicksPerSecond());
+		restored.getXmlHeader().setTicksPerSecond(120);
+		String updated = serializer.getXmlAsStringFromProject(restored);
+		Project updatedProject = (Project) serializer.getXstream().fromXML(updated);
+		assertEquals(120, updatedProject.getXmlHeader().getTicksPerSecond());
 	}
 
 	@Test

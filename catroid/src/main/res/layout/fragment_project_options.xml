@@ -149,6 +149,38 @@
            android:orientation="vertical"
            android:showDividers="end">
 
+           <com.google.android.material.textfield.TextInputLayout
+               android:id="@+id/project_options_tps_layout"
+               android:layout_width="match_parent"
+               android:layout_height="wrap_content"
+               android:hint="@string/project_options_tps"
+               android:paddingEnd="@dimen/dialog_content_area_padding"
+               android:paddingStart="@dimen/dialog_content_area_padding"
+               android:paddingTop="@dimen/dialog_content_area_padding_top"
+               app:errorEnabled="true"
+               app:helperText="@string/project_options_tps_help"
+               app:hintEnabled="true">
+
+               <com.google.android.material.textfield.TextInputEditText
+                   android:id="@+id/project_options_tps"
+                   android:layout_width="match_parent"
+                   android:layout_height="wrap_content"
+                   android:imeOptions="actionDone"
+                   android:inputType="number"
+                   android:maxLength="9"
+                   android:selectAllOnFocus="true" />
+
+           </com.google.android.material.textfield.TextInputLayout>
+
+       </LinearLayout>
+
+       <LinearLayout
+           android:layout_width="match_parent"
+           android:layout_height="wrap_content"
+           android:divider="@drawable/divider"
+           android:orientation="vertical"
+           android:showDividers="end">
+
            <com.google.android.material.switchmaterial.SwitchMaterial
                android:id="@+id/project_options_aspect_ratio"
                android:layout_width="match_parent"
