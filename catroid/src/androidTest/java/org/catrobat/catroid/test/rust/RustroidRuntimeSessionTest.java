@@ -89,6 +89,33 @@ public class RustroidRuntimeSessionTest {
 	}
 
 	@Test
+	public void persistentRuntimeExecutesUserDefinedBricks() throws Exception {
+		Context testContext = InstrumentationRegistry.getInstrumentation().getContext();
+		Context targetContext = InstrumentationRegistry.getInstrumentation().getTargetContext();
+		File project = copyFixture(testContext, targetContext, "rustroid-user-defined.catrobat");
+		RustRuntimeSession session = RustRuntimeSession.create(project.getAbsolutePath(), "");
+		assertNotNull(session);
+		try {
+			JSONObject snapshot = null;
+			for (int frame = 0; frame < 200; frame++) {
+				snapshot = session.step();
+				if (snapshot.optBoolean("finished")) {
+					break;
+				}
+			}
+			assertNotNull(snapshot);
+			assertTrue(snapshot.toString(), snapshot.optBoolean("finished"));
+			assertTrue(snapshot.toString(), snapshot.optBoolean("succeeded"));
+			assertEquals(1, snapshot.getInt("assertions"));
+			assertEquals(1, snapshot.getInt("passedAssertions"));
+			JSONObject globals = snapshot.getJSONObject("userData").getJSONObject("globalVariables");
+			assertEquals(6.0, globals.getDouble("counter"), 0.0);
+		} finally {
+			session.close();
+		}
+	}
+
+	@Test
 	public void framePacerKeepsLogicRateIndependentFromRenderRate() {
 		assertEquals(60, simulateFrames(30, 30));
 		assertEquals(60, simulateFrames(60, 60));

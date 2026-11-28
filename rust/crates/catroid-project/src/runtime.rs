@@ -96,6 +96,7 @@ mod tests {
                     condition: None,
                     broadcast_message: None,
                     bounce_target: None,
+                    ..Script::default()
                 }],
             }],
         };

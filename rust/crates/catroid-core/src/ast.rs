@@ -6,6 +6,7 @@ pub enum Expr {
     Number(String),
     String(String),
     Variable(String),
+    UserDefinedInput(String),
     List(String),
     Sensor(String),
     Collision(String),
@@ -72,6 +73,7 @@ impl Expr {
                     && arguments.iter().all(Self::is_compile_time_constant)
             }
             Self::Variable(_)
+            | Self::UserDefinedInput(_)
             | Self::List(_)
             | Self::Sensor(_)
             | Self::Collision(_)

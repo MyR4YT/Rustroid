@@ -457,6 +457,53 @@ fn point_in_direction_real_valida_graus_absolutos() {
 }
 
 #[test]
+fn user_defined_brick_real_recebe_inputs_e_soma_todas_as_chamadas() {
+    let project = load_catrobat(fixture("testInputValuesInUserDefinedBricks.catrobat"))
+        .expect("carregar fixture real de Meus Blocos");
+    let report = StepRunner::seeded(42).run(&project, None, 100_000, 1_000);
+    assert!(report.succeeded(), "{report:#?}");
+    assert!(report.finished, "{report:#?}");
+    assert_eq!(report.assertions.len(), 1, "{report:#?}");
+    assert!(report.assertions[0].passed, "{report:#?}");
+    assert_eq!(report.global_variables.get("counter"), Some(&Value::from(6.0)));
+    assert!(report.errors.is_empty(), "{:#?}", report.errors);
+    assert!(report.unsupported_bricks.is_empty(), "{:#?}", report.unsupported_bricks);
+}
+
+#[test]
+fn user_defined_brick_real_recursao_passa() {
+    let project = load_catrobat(fixture("testUserDefinedBrick.catrobat"))
+        .expect("carregar fixture recursivo de Meus Blocos");
+    let report = StepRunner::seeded(42).run(&project, None, 100_000, 2_000);
+    assert!(report.succeeded(), "{report:#?}");
+    assert!(report.finished, "{report:#?}");
+    assert!(!report.assertions.is_empty(), "sem asserções");
+    assert!(report.assertions.iter().all(|assertion| assertion.passed), "{report:#?}");
+    assert!(report.errors.is_empty(), "{:#?}", report.errors);
+    assert!(report.unsupported_bricks.is_empty(), "{:#?}", report.unsupported_bricks);
+}
+
+#[test]
+fn fast_user_defined_brick_real_remove_o_atraso_do_loop() {
+    let project = load_catrobat(fixture("testFastUserDefinedBrick.catrobat"))
+        .expect("carregar calibração real de Meus Blocos");
+    // Este projeto é uma calibração contínua, sem assertions nem FinishStage.
+    let report = StepRunner::seeded(42).run(&project, None, 100_000, 2_000);
+    let fast = match report.global_variables.get("fast counter 1") {
+        Some(Value::Number(value)) => *value,
+        other => panic!("fast counter 1 ausente: {other:?}"),
+    };
+    let slow = match report.global_variables.get("slow counter 1") {
+        Some(Value::Number(value)) => *value,
+        other => panic!("slow counter 1 ausente: {other:?}"),
+    };
+    assert!(fast > slow, "fast={fast}, slow={slow}; {report:#?}");
+    assert!(report.stopped_on_limit, "{report:#?}");
+    assert!(report.errors.is_empty(), "{:#?}", report.errors);
+    assert!(report.unsupported_bricks.is_empty(), "{:#?}", report.unsupported_bricks);
+}
+
+#[test]
 fn fixtures_reais_de_mutacao_de_listas_passam_com_assercoes_internas() {
     for (name, expected_assertions) in [
         ("testInsertIntoList.catrobat", 28),

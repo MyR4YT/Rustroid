@@ -22,6 +22,7 @@ pub enum ArithmeticMode {
 #[derive(Debug, Clone)]
 pub struct EvaluationContext {
     variables: HashMap<String, Value>,
+    user_defined_inputs: HashMap<String, Value>,
     lists: HashMap<String, Rc<Vec<Value>>>,
     sensors: HashMap<String, Value>,
     collisions: HashMap<String, bool>,
@@ -43,6 +44,7 @@ impl EvaluationContext {
     pub fn with_arithmetic_mode(seed: u64, arithmetic_mode: ArithmeticMode) -> Self {
         Self {
             variables: HashMap::new(),
+            user_defined_inputs: HashMap::new(),
             lists: HashMap::new(),
             sensors: HashMap::new(),
             collisions: HashMap::new(),
@@ -59,6 +61,10 @@ impl EvaluationContext {
 
     pub fn set_variable(&mut self, name: impl Into<String>, value: impl Into<Value>) {
         self.variables.insert(name.into(), value.into());
+    }
+
+    pub fn set_user_defined_input(&mut self, name: impl Into<String>, value: impl Into<Value>) {
+        self.user_defined_inputs.insert(name.into(), value.into());
     }
 
     pub fn set_list(&mut self, name: impl Into<String>, values: Vec<Value>) {
@@ -79,6 +85,10 @@ impl EvaluationContext {
 
     pub fn clear_variables(&mut self) {
         self.variables.clear();
+    }
+
+    pub fn clear_user_defined_inputs(&mut self) {
+        self.user_defined_inputs.clear();
     }
 
     pub fn clear_lists(&mut self) {
@@ -152,6 +162,11 @@ pub fn eval_expression(expression: &Expr, context: &mut EvaluationContext) -> Re
             .get(name)
             .cloned()
             .ok_or_else(|| EvalError::MissingVariable(name.clone()))?,
+        Expr::UserDefinedInput(name) => context
+            .user_defined_inputs
+            .get(name)
+            .cloned()
+            .unwrap_or(Value::Number(0.0)),
         Expr::List(name) => match context.lists.get(name) {
             Some(values) if values.is_empty() => Value::Text(String::new()),
             Some(values) if values.len() == 1 => values[0].clone(),
@@ -484,7 +499,7 @@ fn eval_function(
 fn eval_length(argument: &Expr, value: &Value, context: &EvaluationContext) -> usize {
     match argument {
         Expr::Number(text) | Expr::String(text) => text.encode_utf16().count(),
-        Expr::Variable(_) => match value {
+        Expr::Variable(_) | Expr::UserDefinedInput(_) => match value {
             Value::Number(number) if is_integer(*number) => {
                 trim_integer(*number).encode_utf16().count()
             }
@@ -658,5 +673,18 @@ mod tests {
         assert_eq!(java_round(-1.5), -1.0);
         assert_eq!(java_round(1.5), 2.0);
         assert_eq!(java_round(f64::NAN), 0.0);
+    }
+
+    #[test]
+    fn user_defined_input_usa_escopo_proprio_e_zero_quando_ausente() {
+        let mut context = EvaluationContext::default();
+        let input = Expr::UserDefinedInput("input".into());
+        assert_eq!(eval_expression(&input, &mut context).unwrap(), Value::Number(0.0));
+        context.set_user_defined_input("input", 4.0);
+        context.set_variable("input", 99.0);
+        assert_eq!(eval_expression(&input, &mut context).unwrap(), Value::Number(4.0));
+        context.clear_user_defined_inputs();
+        assert_eq!(eval_expression(&input, &mut context).unwrap(), Value::Number(0.0));
+        assert_eq!(context.variable("input"), Some(&Value::Number(99.0)));
     }
 }

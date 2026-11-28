@@ -275,6 +275,7 @@ pub struct Execution {
     pub(crate) locals: BTreeMap<String, BTreeMap<String, Value>>,
     pub(crate) local_lists: LocalLists,
     pub(crate) injected_sensors: BTreeMap<String, Value>,
+    pub(crate) active_user_defined_inputs: Option<Rc<BTreeMap<String, Value>>>,
     pub(crate) glide_velocities: BTreeMap<String, (f64, f64)>,
     pub(crate) moved_by_steps: BTreeSet<String>,
     pub(crate) touch_positions: Vec<TouchPoint>,
@@ -330,6 +331,7 @@ impl Execution {
             locals: BTreeMap::new(),
             local_lists: BTreeMap::new(),
             injected_sensors: BTreeMap::new(),
+            active_user_defined_inputs: None,
             glide_velocities: BTreeMap::new(),
             moved_by_steps: BTreeSet::new(),
             touch_positions: Vec::new(),
@@ -1641,9 +1643,21 @@ impl Execution {
 
     pub(crate) fn eval(&mut self, sprite: &str, formula: &Formula) -> Result<Value, String> {
         self.context.clear_variables();
+        self.context.clear_user_defined_inputs();
         self.context.clear_lists();
         self.context.clear_sensors();
         self.context.clear_collisions();
+        let mut user_defined_input_names = BTreeSet::new();
+        collect_user_defined_input_names(formula.root(), &mut user_defined_input_names);
+        for name in user_defined_input_names {
+            let value = self
+                .active_user_defined_inputs
+                .as_ref()
+                .and_then(|inputs| inputs.get(&name))
+                .cloned()
+                .unwrap_or(Value::Number(0.0));
+            self.context.set_user_defined_input(name, value);
+        }
         let mut variable_names = BTreeSet::new();
         collect_variable_names(formula.root(), &mut variable_names);
         for name in variable_names {
@@ -2515,6 +2529,25 @@ pub(crate) fn normalize_direction(value: f64) -> f64 {
         normalized += 360.0;
     }
     normalized
+}
+
+fn collect_user_defined_input_names(expr: &Expr, output: &mut BTreeSet<String>) {
+    match expr {
+        Expr::UserDefinedInput(name) => {
+            output.insert(name.clone());
+        }
+        Expr::Unary { expression, .. } => collect_user_defined_input_names(expression, output),
+        Expr::Binary { left, right, .. } => {
+            collect_user_defined_input_names(left, output);
+            collect_user_defined_input_names(right, output);
+        }
+        Expr::Function { arguments, .. } => {
+            for argument in arguments {
+                collect_user_defined_input_names(argument, output);
+            }
+        }
+        _ => {}
+    }
 }
 
 fn collect_variable_names(expr: &Expr, output: &mut BTreeSet<String>) {

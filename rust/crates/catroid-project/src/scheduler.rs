@@ -251,6 +251,11 @@ struct Task {
     wait_seconds: Option<f64>,
     glide: Option<GlideState>,
     waiting_for_broadcast: Option<u64>,
+    user_defined_inputs: Option<Rc<BTreeMap<String, Value>>>,
+    user_defined_parent: Option<usize>,
+    user_defined_child: Option<usize>,
+    user_defined_invocation: bool,
+    user_defined_screen_refresh: bool,
     broadcast_waits: BTreeSet<u64>,
     loops: BTreeMap<usize, LoopState>,
     actions_executed: u64,
@@ -269,6 +274,11 @@ impl Task {
             wait_seconds: None,
             glide: None,
             waiting_for_broadcast: None,
+            user_defined_inputs: None,
+            user_defined_parent: None,
+            user_defined_child: None,
+            user_defined_invocation: false,
+            user_defined_screen_refresh: true,
             broadcast_waits: BTreeSet::new(),
             loops: BTreeMap::new(),
             actions_executed: 0,
@@ -283,6 +293,11 @@ impl Task {
         self.wait_seconds = None;
         self.glide = None;
         self.waiting_for_broadcast = None;
+        self.user_defined_inputs = None;
+        self.user_defined_parent = None;
+        self.user_defined_child = None;
+        self.user_defined_invocation = false;
+        self.user_defined_screen_refresh = true;
         self.broadcast_waits.clear();
         self.loops.clear();
         self.actions_executed = 0;
@@ -290,13 +305,17 @@ impl Task {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 enum StepOutcome {
     Continue,
     StopTask,
     FinishStage,
     Clone(usize),
     DeleteClone(usize),
+    CallUserDefined {
+        definition_id: String,
+        arguments: Vec<(String, Value)>,
+    },
     StartScene(String),
     TransitionScene(String),
 }
@@ -444,6 +463,7 @@ impl ConditionDependencies {
                 Expr::List(name) => {
                     dependencies.lists.insert(name.clone());
                 }
+                Expr::UserDefinedInput(_) => dependencies.volatile = true,
                 Expr::Sensor(name) => match name.as_str() {
                     "COLLIDES_WITH_FINGER"
                     | "FINGER_X"
@@ -750,11 +770,23 @@ fn run_scheduler_observed(
                 execution.active_tasks.remove(&task_index);
                 continue;
             }
+            if tasks[task_index].user_defined_child.is_some() {
+                continue;
+            }
             if execution.report.steps >= max_steps {
                 step_limit = true;
                 break;
             }
-            let others_idle = execution.active_tasks.len() == 1;
+            let waiting_user_defined = execution
+                .active_tasks
+                .iter()
+                .filter(|index| {
+                    tasks
+                        .get(**index)
+                        .is_some_and(|task| task.user_defined_child.is_some())
+                })
+                .count();
+            let others_idle = execution.active_tasks.len().saturating_sub(waiting_user_defined) == 1;
             let Some(sprite) = execution
                 .scene
                 .as_ref()
@@ -768,6 +800,7 @@ fn run_scheduler_observed(
                 continue;
             };
             execution.report.steps += 1;
+            execution.active_user_defined_inputs = tasks[task_index].user_defined_inputs.clone();
             let (outcome, task_step_limit) = step_task_frame(
                 execution,
                 &sprite,
@@ -775,6 +808,7 @@ fn run_scheduler_observed(
                 others_idle,
                 max_steps,
             );
+            execution.active_user_defined_inputs = None;
             step_limit |= task_step_limit;
             match outcome {
                 StepOutcome::Continue => {}
@@ -783,6 +817,7 @@ fn run_scheduler_observed(
                     let task = &mut tasks[task_index];
                     task.stopped = true;
                     finish_task_waits(execution, task);
+                    release_user_defined_parent(&mut tasks, task_index);
                 }
                 StepOutcome::FinishStage => {
                     execution.active_tasks.remove(&task_index);
@@ -803,6 +838,18 @@ fn run_scheduler_observed(
                     source_index,
                     &mut subscriptions,
                     &mut condition_triggers,
+                ),
+                StepOutcome::CallUserDefined {
+                    definition_id,
+                    arguments,
+                } => call_user_defined(
+                    execution,
+                    &sprite,
+                    task_index,
+                    &definition_id,
+                    arguments,
+                    &mut tasks,
+                    &mut jump_tables,
                 ),
                 StepOutcome::StartScene(scene_name) => {
                     if let Some(state) = switch_scene(
@@ -1053,6 +1100,7 @@ fn restart_task(
     task_index: usize,
     wait_id: Option<u64>,
 ) {
+    cancel_user_defined_child(execution, tasks, task_index);
     let Some(task) = tasks.get_mut(task_index) else {
         return;
     };
@@ -1079,6 +1127,86 @@ fn finish_task_waits(execution: &mut Execution, task: &mut Task) {
         };
         if finished {
             execution.broadcast_waiters.remove(&id);
+        }
+    }
+}
+
+fn cancel_user_defined_child(execution: &mut Execution, tasks: &mut [Task], parent_index: usize) {
+    let Some(child_index) = tasks
+        .get_mut(parent_index)
+        .and_then(|parent| parent.user_defined_child.take())
+    else {
+        return;
+    };
+    let mut pending = vec![child_index];
+    while let Some(index) = pending.pop() {
+        if let Some(task) = tasks.get_mut(index) {
+            pending.extend(task.user_defined_child.take());
+            task.user_defined_parent = None;
+            task.stopped = true;
+            finish_task_waits(execution, task);
+            execution.active_tasks.remove(&index);
+        }
+    }
+}
+
+fn call_user_defined(
+    execution: &mut Execution,
+    sprite: &RuntimeSprite,
+    parent_index: usize,
+    definition_id: &str,
+    arguments: Vec<(String, Value)>,
+    tasks: &mut Vec<Task>,
+    jump_tables: &mut BTreeMap<(usize, usize), Rc<JumpTable>>,
+) {
+    let Some((script_index, script)) = sprite.scripts.iter().enumerate().find(|(_, script)| {
+        script.kind == "UserDefinedScript"
+            && script.user_defined_brick_id.as_deref() == Some(definition_id)
+            && !script.commented_out
+    }) else {
+        execution.report.errors.push(format!(
+            "{}: UserDefinedScript não encontrado para ID {definition_id}",
+            sprite.name
+        ));
+        return;
+    };
+    let input_names = script.user_defined_inputs.clone();
+    let screen_refresh = script.user_defined_screen_refresh;
+    let mut inputs = BTreeMap::new();
+    for (index, name) in input_names.iter().enumerate() {
+        let value = arguments
+            .iter()
+            .find(|(argument_name, _)| argument_name == name)
+            .map(|(_, value)| value.clone())
+            .or_else(|| arguments.get(index).map(|(_, value)| value.clone()))
+            .unwrap_or(Value::Number(0.0));
+        inputs.insert(name.clone(), value);
+    }
+    let jumps = jump_tables
+        .entry((sprite.definition_index, script_index))
+        .or_insert_with(|| Rc::new(JumpTable::new(&script.bricks)))
+        .clone();
+    let mut child = Task::new(tasks[parent_index].sprite_index, script_index, jumps);
+    child.user_defined_inputs = Some(Rc::new(inputs));
+    child.user_defined_parent = Some(parent_index);
+    child.user_defined_invocation = true;
+    child.user_defined_screen_refresh = screen_refresh;
+    let child_index = tasks.len();
+    tasks.push(child);
+    execution.active_tasks.insert(child_index);
+    tasks[parent_index].user_defined_child = Some(child_index);
+}
+
+fn release_user_defined_parent(tasks: &mut [Task], child_index: usize) {
+    let Some(parent_index) = tasks
+        .get_mut(child_index)
+        .and_then(|child| child.user_defined_parent.take())
+    else {
+        return;
+    };
+    if let Some(parent) = tasks.get_mut(parent_index) {
+        if parent.user_defined_child == Some(child_index) {
+            parent.user_defined_child = None;
         }
     }
 }
@@ -1449,11 +1577,15 @@ fn step_task_frame(
         } else {
             false
         };
-        let yields = !structural
-            || empty_loop
-            || task.wait_seconds.is_some()
-            || task.waiting_for_broadcast.is_some()
-            || task.glide.is_some();
+        let yields = if task.user_defined_invocation && !task.user_defined_screen_refresh {
+            task.wait_seconds.is_some() || task.waiting_for_broadcast.is_some() || task.glide.is_some()
+        } else {
+            !structural
+                || empty_loop
+                || task.wait_seconds.is_some()
+                || task.waiting_for_broadcast.is_some()
+                || task.glide.is_some()
+        };
         if trace_sprite(&sprite.name) && matches!(before_kind, Some("LoopEndBrick" | "LoopEndlessBrick")) {
             eprintln!(
                 "TRACE LOOP frame={} sprite={} pc={} actions={} revisões={:?} empty={} yields={}",
@@ -1779,6 +1911,24 @@ fn step_task(
                 StepOutcome::Continue
             }
         }
+        "UserDefinedBrick" => {
+            task.pc += 1;
+            let mut arguments = Vec::with_capacity(brick.user_defined_arguments.len());
+            for (name, formula) in &brick.user_defined_arguments {
+                let value = match execution.eval(&sprite_name, formula) {
+                    Ok(value) => value,
+                    Err(error) => {
+                        execution.report.errors.push(format!("{sprite_name}: {error}"));
+                        Value::Number(0.0)
+                    }
+                };
+                arguments.push((name.clone(), value));
+            }
+            StepOutcome::CallUserDefined {
+                definition_id: brick.user_defined_brick_id.clone().unwrap_or_default(),
+                arguments,
+            }
+        }
         "SceneStartBrick" | "SceneTransitionBrick" => {
             task.pc += 1;
             match brick.scene_name.clone() {
@@ -1910,6 +2060,7 @@ fn is_step_supported(kind: &str) -> bool {
                 | "DeleteThisCloneBrick"
                 | "SceneStartBrick"
                 | "SceneTransitionBrick"
+                | "UserDefinedBrick"
         )
 }
 
@@ -1961,6 +2112,7 @@ mod tests {
             sound_name: None,
             text_alignment: 1,
             scene_name: None,
+            ..Brick::default()
         }
     }
 
@@ -2023,6 +2175,7 @@ mod tests {
             condition: None,
             broadcast_message: broadcast_message.map(str::to_owned),
             bounce_target: bounce_target.map(str::to_owned),
+            ..Script::default()
         }
     }
 
@@ -2182,6 +2335,7 @@ mod tests {
                             condition: None,
                             broadcast_message: None,
                             bounce_target: None,
+                            ..Script::default()
                         }],
                     })
                     .collect(),
@@ -3445,6 +3599,7 @@ mod tests {
                     condition: None,
                     broadcast_message: None,
                     bounce_target: None,
+                    ..Script::default()
                 }],
             }],
         });

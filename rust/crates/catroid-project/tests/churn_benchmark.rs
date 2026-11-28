@@ -23,6 +23,7 @@ fn brick(kind: &str) -> Brick {
         sound_name: None,
         text_alignment: 1,
         scene_name: None,
+        ..Brick::default()
     }
 }
 
@@ -34,6 +35,7 @@ fn script(kind: &str, bricks: Vec<Brick>) -> Script {
         condition: None,
         broadcast_message: None,
         bounce_target: None,
+        ..Script::default()
     }
 }
 

@@ -601,6 +601,15 @@ pub fn parse_project(xml: &str) -> Result<Project, ProjectError> {
                                 .child_text("spriteToBounceOffName")
                                 .map(str::to_owned)
                                 .filter(|target| !target.is_empty()),
+                            user_defined_brick_id: script_node
+                                .child_text("userDefinedBrickID")
+                                .map(|value| value.trim().to_owned())
+                                .filter(|value| !value.is_empty()),
+                            user_defined_inputs: parse_user_defined_script_inputs(script_node),
+                            user_defined_screen_refresh: script_node
+                                .child_text("screenRefresh")
+                                .map(|value| !value.trim().eq_ignore_ascii_case("false"))
+                                .unwrap_or(true),
                         });
                     }
                 }
@@ -721,6 +730,7 @@ fn parse_legacy_project(
                         .child_text("spriteToBounceOffName")
                         .map(str::to_owned)
                         .filter(|target| !target.is_empty()),
+                    ..Script::default()
                 });
             }
         }
@@ -873,6 +883,7 @@ fn synthetic_brick(kind: &str, commented_out: bool) -> Brick {
         sound_name: None,
         text_alignment: 1,
         scene_name: None,
+        ..Brick::default()
     }
 }
 
@@ -881,9 +892,16 @@ fn parse_brick(
     ancestors: &[&XmlNode],
     globals: &GlobalDefinitions,
 ) -> Result<Brick, ProjectError> {
+    let kind = node
+        .attribute("type")
+        .map(str::to_owned)
+        .unwrap_or_else(|| normalize_legacy_type(&node.name));
     let mut formulas = BTreeMap::new();
     if let Some(formula_list) = node.child("formulaList") {
         for formula_node in formula_list.children_named("formula") {
+            if kind == "UserDefinedBrick" && formula_node.attribute("category").is_none() {
+                continue;
+            }
             let category = formula_node.attribute("category").unwrap_or_default().to_owned();
             formulas.insert(category, Formula::from_expr_optimized(parse_formula(formula_node)));
         }
@@ -921,12 +939,14 @@ fn parse_brick(
         })
         .transpose()?
         .unwrap_or_default();
+    let user_defined_arguments = if kind == "UserDefinedBrick" {
+        parse_user_defined_arguments(node, ancestors)?
+    } else {
+        Vec::new()
+    };
 
     Ok(Brick {
-        kind: node
-            .attribute("type")
-            .map(str::to_owned)
-            .unwrap_or_else(|| normalize_legacy_type(&node.name)),
+        kind,
         commented_out: node
             .child_text("commentedOut")
             .is_some_and(|value| value.trim() == "true"),
@@ -974,7 +994,74 @@ fn parse_brick(
             .child_text("sceneToStart")
             .or_else(|| node.child_text("sceneForTransition"))
             .map(str::to_owned),
+        user_defined_brick_id: node
+            .child_text("userDefinedBrickID")
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty()),
+        user_defined_arguments,
     })
+}
+
+fn parse_user_defined_script_inputs(script: &XmlNode) -> Vec<String> {
+    script
+        .child("userDefinedBrickInputs")
+        .map(|inputs| {
+            inputs
+                .children
+                .iter()
+                .filter_map(|input| input.descendant("name"))
+                .map(|name| name.text.trim().to_owned())
+                .filter(|name| !name.is_empty())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn parse_user_defined_arguments(
+    brick: &XmlNode,
+    ancestors: &[&XmlNode],
+) -> Result<Vec<(String, Formula)>, ProjectError> {
+    let mut input_names = Vec::new();
+    if let Some(container) = brick.child("userDefinedBrickDataList") {
+        let definition = match container.attribute("reference") {
+            Some(reference) => resolve_reference(container, ancestors, reference)
+                .ok_or_else(|| ProjectError::InvalidReference(reference.to_owned()))?,
+            None => container,
+        };
+        for input in definition.children_named("userDefinedBrickInput") {
+            if let Some(name) = input.child("input").and_then(user_defined_input_name) {
+                input_names.push(name);
+            }
+        }
+    }
+    let Some(formulas) = brick.child("formulaList") else {
+        return Ok(Vec::new());
+    };
+    Ok(formulas
+        .children_named("formula")
+        .enumerate()
+        .map(|(index, formula)| {
+            let name = formula
+                .attribute("input")
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+                .map(str::to_owned)
+                .or_else(|| input_names.get(index).cloned())
+                .unwrap_or_default();
+            (name, Formula::from_expr_optimized(parse_formula(formula)))
+        })
+        .collect())
+}
+
+fn user_defined_input_name(node: &XmlNode) -> Option<String> {
+    if node.children.is_empty() {
+        let name = node.text.trim();
+        return (!name.is_empty()).then(|| name.to_owned());
+    }
+    node.children
+        .iter()
+        .filter(|child| matches!(child.name.as_str(), "input" | "name"))
+        .find_map(user_defined_input_name)
 }
 
 fn collect_root_declaration_names(
@@ -1156,6 +1243,7 @@ fn parse_formula(node: &XmlNode) -> Expr {
         "NUMBER" => Expr::Number(value),
         "STRING" => Expr::String(value),
         "USER_VARIABLE" => Expr::Variable(value),
+        "USER_DEFINED_BRICK_INPUT" => Expr::UserDefinedInput(value),
         "USER_LIST" => Expr::List(value),
         "SENSOR" => Expr::Sensor(value),
         "COLLISION_FORMULA" => Expr::Collision(value),
@@ -1591,5 +1679,21 @@ mod tests {
     fn texto_de_string_preserva_espacos_e_entidades() {
         let root = parse_document("<program><value> a &amp; b </value></program>").unwrap();
         assert_eq!(root.child_text("value"), Some(" a & b "));
+    }
+
+    #[test]
+    fn user_defined_brick_preserva_dois_argumentos_e_metadados() {
+        let xml = r#"<program><header><programName>custom</programName><catrobatLanguageVersion>1.14</catrobatLanguageVersion><screenWidth>480</screenWidth><screenHeight>800</screenHeight></header><scenes><scene><name>Scene</name><objectList><object name="actor"><scriptList><script type="StartScript"><brickList><brick type="UserDefinedBrick"><formulaList><formula input="first"><type>NUMBER</type><value>1</value></formula><formula input="second"><type>NUMBER</type><value>2</value></formula></formulaList><userDefinedBrickID>custom-id</userDefinedBrickID></brick></brickList></script><script type="UserDefinedScript"><brickList/><userDefinedBrickID>custom-id</userDefinedBrickID><userDefinedBrickInputs><userVariable><default><name>first</name></default></userVariable><userVariable><default><name>second</name></default></userVariable></userDefinedBrickInputs><screenRefresh>false</screenRefresh></script></scriptList></object></objectList></scene></scenes></program>"#;
+        let project = parse_project(xml).unwrap();
+        let scripts = &project.scenes[0].sprites[0].scripts;
+        let arguments = &scripts[0].bricks[0].user_defined_arguments;
+        assert_eq!(arguments.len(), 2);
+        assert_eq!(arguments[0].0, "first");
+        assert_eq!(arguments[1].0, "second");
+        assert!(matches!(arguments[0].1.root(), Expr::Number(_)));
+        assert!(matches!(arguments[1].1.root(), Expr::Number(_)));
+        assert_eq!(scripts[1].user_defined_brick_id.as_deref(), Some("custom-id"));
+        assert_eq!(scripts[1].user_defined_inputs, vec!["first", "second"]);
+        assert!(!scripts[1].user_defined_screen_refresh);
     }
 }

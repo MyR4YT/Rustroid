@@ -97,6 +97,25 @@ pub struct Script {
     pub condition: Option<Formula>,
     pub broadcast_message: Option<String>,
     pub bounce_target: Option<String>,
+    pub user_defined_brick_id: Option<String>,
+    pub user_defined_inputs: Vec<String>,
+    pub user_defined_screen_refresh: bool,
+}
+
+impl Default for Script {
+    fn default() -> Self {
+        Self {
+            kind: String::new(),
+            commented_out: false,
+            bricks: Vec::new(),
+            condition: None,
+            broadcast_message: None,
+            bounce_target: None,
+            user_defined_brick_id: None,
+            user_defined_inputs: Vec::new(),
+            user_defined_screen_refresh: true,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -135,6 +154,32 @@ pub struct Brick {
     pub sound_name: Option<String>,
     pub text_alignment: i32,
     pub scene_name: Option<String>,
+    pub user_defined_brick_id: Option<String>,
+    pub user_defined_arguments: Vec<(String, Formula)>,
+}
+
+impl Default for Brick {
+    fn default() -> Self {
+        Self {
+            kind: String::new(),
+            commented_out: false,
+            formulas: BTreeMap::new(),
+            variable: None,
+            list: None,
+            list_bindings: BTreeMap::new(),
+            look_name: None,
+            broadcast_message: None,
+            clone_target: None,
+            motion_target: None,
+            spinner_selection: 0,
+            physics_type: PhysicsObjectType::None,
+            sound_name: None,
+            text_alignment: 1,
+            scene_name: None,
+            user_defined_brick_id: None,
+            user_defined_arguments: Vec::new(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
