@@ -81,7 +81,7 @@ fn snapshot_json(execution: &mut Execution) -> String {
     let sounds = execution.take_sound_events();
     let stopped_sounds = execution.take_sound_stop_events();
     execution.clear_transient_history();
-    let snapshot = execution.frame_snapshot();
+    let snapshot = execution.visual_frame_snapshot();
     let sprites: Vec<JsonValue> = snapshot
         .instances
         .iter()
@@ -144,6 +144,13 @@ fn snapshot_json(execution: &mut Execution) -> String {
             })
         })
         .collect();
+    let passed_assertions = snapshot
+        .report
+        .assertions
+        .iter()
+        .filter(|assertion| assertion.passed)
+        .count();
+    let succeeded = snapshot.report.succeeded();
     json!({
         "status": "ok",
         "scene": &snapshot.scene_name,
@@ -154,6 +161,11 @@ fn snapshot_json(execution: &mut Execution) -> String {
         "frames": snapshot.report.frames,
         "steps": snapshot.report.steps,
         "executedBricks": snapshot.report.executed_bricks,
+        "finished": snapshot.report.finished,
+        "stoppedOnLimit": snapshot.report.stopped_on_limit,
+        "succeeded": succeeded,
+        "assertions": snapshot.report.assertions.len(),
+        "passedAssertions": passed_assertions,
         "errors": &snapshot.report.errors,
         "unsupportedBricks": &snapshot.report.unsupported_bricks,
     })

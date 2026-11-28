@@ -82,6 +82,7 @@ import org.catrobat.catroid.utils.Resolution;
 import org.catrobat.catroid.utils.TouchUtil;
 import org.catrobat.catroid.utils.VibrationManager;
 import org.catrobat.catroid.web.WebConnectionHolder;
+import org.json.JSONObject;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -409,7 +410,7 @@ public class StageListener implements ApplicationListener {
 				}
 			};
 		}
-		stage.addListener(inputListener);
+		stage.addCaptureListener(inputListener);
 	}
 
 	void menuResume() {
@@ -687,10 +688,12 @@ public class StageListener implements ApplicationListener {
 
 	private void stepRustRuntime() {
 		try {
-			String nativeScene = rustStageController.step(stage, sprites).optString("scene");
+			JSONObject snapshot = rustStageController.step();
+			String nativeScene = snapshot.optString("scene");
 			if (!nativeScene.isEmpty() && !nativeScene.equals(scene.getName())) {
 				switchRustVisualScene(nativeScene);
 			}
+			rustStageController.applySnapshot(stage, sprites, snapshot);
 		} catch (Exception exception) {
 			Log.e("StageListener", "RUST_RUNTIME_FALLBACK during step", exception);
 			rustStageController.close();
@@ -704,6 +707,8 @@ public class StageListener implements ApplicationListener {
 		if (newScene == null) {
 			throw new IllegalArgumentException("Rust returned an unknown scene: " + sceneName);
 		}
+		SoundManager.getInstance().clear();
+		TouchUtil.reset();
 		stage.clear();
 		scene = newScene;
 		ProjectManager.getInstance().setCurrentlyPlayingScene(scene);
@@ -713,6 +718,8 @@ public class StageListener implements ApplicationListener {
 		stage.addActor(passepartout);
 		scene.firstStart = false;
 		rustStageController.resetVisuals(scene, sprites);
+		initStageInputListener();
+		Gdx.input.setInputProcessor(stage);
 	}
 
 	private void printPhysicsLabelOnScreen() {

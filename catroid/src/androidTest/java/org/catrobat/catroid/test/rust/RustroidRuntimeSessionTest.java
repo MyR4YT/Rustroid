@@ -25,6 +25,7 @@ import java.io.InputStream;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
@@ -44,6 +45,31 @@ public class RustroidRuntimeSessionTest {
 			assertTrue(second.getInt("frames") > first.getInt("frames"));
 			assertTrue(second.getInt("executedBricks") > 0);
 			assertTrue(second.getJSONArray("sprites").length() > 0);
+		} finally {
+			session.close();
+		}
+	}
+
+	@Test
+	public void persistentRuntimeExecutesListBricks() throws Exception {
+		Context testContext = InstrumentationRegistry.getInstrumentation().getContext();
+		Context targetContext = InstrumentationRegistry.getInstrumentation().getTargetContext();
+		File project = copyFixture(testContext, targetContext, "rustroid-lists.catrobat");
+		RustRuntimeSession session = RustRuntimeSession.create(project.getAbsolutePath(), "");
+		assertNotNull(session);
+		try {
+			JSONObject snapshot = null;
+			for (int frame = 0; frame < 200; frame++) {
+				snapshot = session.step();
+				if (snapshot.optBoolean("finished")) {
+					break;
+				}
+			}
+			assertNotNull(snapshot);
+			assertTrue(snapshot.toString(), snapshot.optBoolean("finished"));
+			assertTrue(snapshot.toString(), snapshot.optBoolean("succeeded"));
+			assertEquals(28, snapshot.getInt("assertions"));
+			assertEquals(28, snapshot.getInt("passedAssertions"));
 		} finally {
 			session.close();
 		}

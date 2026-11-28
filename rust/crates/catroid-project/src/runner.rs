@@ -1,4 +1,5 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::rc::Rc;
 
 use catroid_core::{equals_catrobat, EvaluationContext, Expr, Formula, Value};
 
@@ -211,6 +212,9 @@ impl RunReport {
     }
 }
 
+pub(crate) type SharedLists = BTreeMap<String, Rc<Vec<Value>>>;
+pub(crate) type LocalLists = BTreeMap<String, SharedLists>;
+
 pub(crate) struct SceneExecutionSnapshot {
     pub(crate) scene: Option<RuntimeScene>,
     pub(crate) states: BTreeMap<String, SpriteState>,
@@ -224,7 +228,7 @@ pub(crate) struct SceneExecutionSnapshot {
     pub(crate) moved_by_steps: BTreeSet<String>,
     pub(crate) physics_gravity: (f64, f64),
     pub(crate) locals: BTreeMap<String, BTreeMap<String, Value>>,
-    pub(crate) local_lists: BTreeMap<String, BTreeMap<String, Vec<Value>>>,
+    pub(crate) local_lists: LocalLists,
     pub(crate) pending_events: Vec<crate::events::RuntimeEvent>,
     pub(crate) broadcast_waiters: BTreeMap<u64, usize>,
     pub(crate) dirty_variables: BTreeSet<String>,
@@ -232,6 +236,17 @@ pub(crate) struct SceneExecutionSnapshot {
     pub(crate) active_tasks: BTreeSet<usize>,
     pub(crate) text_overlays: BTreeMap<(String, String), TextOverlayState>,
     pub(crate) finished: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+struct CollisionCacheKey {
+    scene_revision: u64,
+    look_index: usize,
+    x: u64,
+    y: u64,
+    direction: u64,
+    size: u64,
+    rotation_style: i32,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -248,9 +263,9 @@ pub struct Execution {
     pub(crate) physics_temporal_scheduling: bool,
     context: EvaluationContext,
     pub(crate) globals: BTreeMap<String, Value>,
-    pub(crate) global_lists: BTreeMap<String, Vec<Value>>,
+    pub(crate) global_lists: SharedLists,
     pub(crate) locals: BTreeMap<String, BTreeMap<String, Value>>,
-    pub(crate) local_lists: BTreeMap<String, BTreeMap<String, Vec<Value>>>,
+    pub(crate) local_lists: LocalLists,
     pub(crate) injected_sensors: BTreeMap<String, Value>,
     pub(crate) glide_velocities: BTreeMap<String, (f64, f64)>,
     pub(crate) moved_by_steps: BTreeSet<String>,
@@ -271,10 +286,15 @@ pub struct Execution {
         String,
         (
             BTreeMap<String, BTreeMap<String, Value>>,
-            BTreeMap<String, BTreeMap<String, Vec<Value>>>,
+            LocalLists,
         ),
     >,
     text_overlays: BTreeMap<(String, String), TextOverlayState>,
+    collision_polygon_cache: HashMap<
+        usize,
+        (CollisionCacheKey, Rc<Vec<crate::geometry::CollisionPolygon>>),
+    >,
+    collision_scene_revision: u64,
     pub(crate) report: RunReport,
 }
 
@@ -319,6 +339,8 @@ impl Execution {
             active_tasks: BTreeSet::new(),
             scene_local_backups: BTreeMap::new(),
             text_overlays: BTreeMap::new(),
+            collision_polygon_cache: HashMap::new(),
+            collision_scene_revision: 0,
             report: RunReport {
                 current_scene,
                 ..RunReport::default()
@@ -442,12 +464,41 @@ impl Execution {
     }
 
     pub fn frame_snapshot(&mut self) -> FrameSnapshot {
+        self.deduplicate_visual_report();
+        let report = self.report.clone();
+        self.snapshot_with_report(report)
+    }
+
+    /// Snapshot da ponte visual: não copia variáveis/listas nem o mundo físico
+    /// completo, que não são consumidos pelo renderer Android.
+    pub fn visual_frame_snapshot(&mut self) -> FrameSnapshot {
+        self.deduplicate_visual_report();
+        let report = RunReport {
+            assertions: self.report.assertions.clone(),
+            states: self.report.states.clone(),
+            text_overlays: self.report.text_overlays.clone(),
+            unsupported_bricks: self.report.unsupported_bricks.clone(),
+            errors: self.report.errors.clone(),
+            executed_bricks: self.report.executed_bricks,
+            steps: self.report.steps,
+            frames: self.report.frames,
+            stopped_on_limit: self.report.stopped_on_limit,
+            finished: self.report.finished,
+            ..RunReport::default()
+        };
+        self.snapshot_with_report(report)
+    }
+
+    fn deduplicate_visual_report(&mut self) {
         let mut errors = BTreeSet::new();
         self.report.errors.retain(|error| errors.insert(error.clone()));
         let mut unsupported = BTreeSet::new();
         self.report
             .unsupported_bricks
             .retain(|brick| unsupported.insert(brick.clone()));
+    }
+
+    fn snapshot_with_report(&self, report: RunReport) -> FrameSnapshot {
         FrameSnapshot {
             scene_name: self.current_scene_name().map(str::to_owned),
             instances: self
@@ -466,7 +517,7 @@ impl Execution {
                         .collect()
                 })
                 .unwrap_or_default(),
-            report: self.report.clone(),
+            report,
         }
     }
 
@@ -504,7 +555,7 @@ impl Execution {
         &self,
     ) -> (
         BTreeMap<String, BTreeMap<String, Value>>,
-        BTreeMap<String, BTreeMap<String, Vec<Value>>>,
+        LocalLists,
     ) {
         let mut locals = self.locals.clone();
         let mut lists = self.local_lists.clone();
@@ -551,6 +602,7 @@ impl Execution {
 
     pub(crate) fn restore_scene_snapshot(&mut self, name: &str, snapshot: SceneExecutionSnapshot) {
         self.scene = snapshot.scene;
+        self.collision_scene_revision += 1;
         self.locals = snapshot.locals;
         self.local_lists = snapshot.local_lists;
         self.pending_events = snapshot.pending_events;
@@ -616,6 +668,7 @@ impl Execution {
         }
 
         self.scene = Some(RuntimeScene::new(scene));
+        self.collision_scene_revision += 1;
         if let Some((locals, lists)) = self.scene_local_backups.get(name).cloned() {
             self.locals = locals;
             self.local_lists = lists;
@@ -688,9 +741,9 @@ impl Execution {
             }
         }
         self.report.global_variables = self.globals.clone();
-        self.report.global_lists = self.global_lists.clone();
+        self.report.global_lists = owned_lists(&self.global_lists);
         self.report.sprite_variables = self.locals.clone();
-        self.report.sprite_lists = self.local_lists.clone();
+        self.report.sprite_lists = owned_local_lists(&self.local_lists);
     }
 
     pub(crate) fn execute_brick(&mut self, sprite: &str, brick: &crate::Brick) -> Control {
@@ -1559,32 +1612,28 @@ impl Execution {
         self.context.clear_lists();
         self.context.clear_sensors();
         self.context.clear_collisions();
-        for (name, value) in &self.globals {
-            self.context.set_variable(name.clone(), value.clone());
-        }
-        for (name, value) in &self.global_lists {
-            self.context.set_list(name.clone(), value.clone());
-        }
-        if let Some(variables) = self.locals.get(sprite) {
-            for (name, value) in variables {
-                self.context.set_variable(name.clone(), value.clone());
-            }
-        }
-        if let Some(lists) = self.local_lists.get(sprite) {
-            for (name, list) in lists {
-                self.context.set_list(name.clone(), list.clone());
-            }
-        }
         let mut variable_names = BTreeSet::new();
         collect_variable_names(formula.root(), &mut variable_names);
         for name in variable_names {
-            let exists = self.globals.contains_key(&name)
-                || self
-                    .locals
-                    .get(sprite)
-                    .is_some_and(|variables| variables.contains_key(&name));
-            if !exists {
-                self.context.set_variable(name, Value::Number(0.0));
+            let value = self
+                .locals
+                .get(sprite)
+                .and_then(|variables| variables.get(&name))
+                .or_else(|| self.globals.get(&name))
+                .cloned()
+                .unwrap_or(Value::Number(0.0));
+            self.context.set_variable(name, value);
+        }
+        let mut list_names = BTreeSet::new();
+        collect_list_names(formula.root(), &mut list_names);
+        for name in list_names {
+            let values = self
+                .local_lists
+                .get(sprite)
+                .and_then(|lists| lists.get(&name))
+                .or_else(|| self.global_lists.get(&name));
+            if let Some(values) = values {
+                self.context.set_list_shared(name, values);
             }
         }
         let state = self.state(sprite);
@@ -2034,26 +2083,38 @@ impl Execution {
     }
 
     fn collides_with(&mut self, sprite_name: &str, target_name: &str) -> bool {
-        let Some(scene) = self.scene.clone() else {
-            return false;
-        };
-        let Some(current_index) = scene.sprites.iter().position(|sprite| sprite.name == sprite_name) else {
-            return false;
+        let (current_index, candidates) = {
+            let Some(scene) = self.scene.as_ref() else {
+                return false;
+            };
+            let Some(current_index) = scene
+                .sprites
+                .iter()
+                .position(|sprite| sprite.name == sprite_name)
+            else {
+                return false;
+            };
+            let candidates = scene
+                .sprites
+                .iter()
+                .enumerate()
+                .filter(|(candidate_index, candidate)| {
+                    *candidate_index != current_index
+                        && candidate.active
+                        && scene
+                            .sprites
+                            .get(candidate.definition_index)
+                            .is_some_and(|definition| definition.name == target_name)
+                })
+                .map(|(candidate_index, _)| candidate_index)
+                .collect::<Vec<_>>();
+            (current_index, candidates)
         };
         let Some(first) = self.collision_aabb(current_index) else {
             return false;
         };
         let mut first_polygons = None;
-        scene.sprites.iter().enumerate().any(|(candidate_index, candidate)| {
-            if candidate_index == current_index
-                || !candidate.active
-                || !scene
-                    .sprites
-                    .get(candidate.definition_index)
-                    .is_some_and(|definition| definition.name == target_name)
-            {
-                return false;
-            }
+        candidates.into_iter().any(|candidate_index| {
             let Some(second) = self.collision_aabb(candidate_index) else {
                 return false;
             };
@@ -2062,9 +2123,10 @@ impl Execution {
             }
             let first_polygons = first_polygons
                 .get_or_insert_with(|| self.collision_polygons(current_index));
+            let second_polygons = self.collision_polygons(candidate_index);
             crate::geometry::polygons_overlap(
-                first_polygons,
-                &self.collision_polygons(candidate_index),
+                first_polygons.as_slice(),
+                second_polygons.as_slice(),
             )
         })
     }
@@ -2072,32 +2134,46 @@ impl Execution {
     fn collision_polygons(
         &mut self,
         instance_index: usize,
-    ) -> Vec<crate::geometry::CollisionPolygon> {
+    ) -> Rc<Vec<crate::geometry::CollisionPolygon>> {
         let Some(sprite) = self
             .scene
             .as_ref()
             .and_then(|scene| scene.sprites.get(instance_index))
             .cloned()
         else {
-            return Vec::new();
+            return Rc::default();
         };
         if !sprite.active {
-            return Vec::new();
+            return Rc::default();
         }
         let Some(state) = self.report.states.get(&sprite.name).cloned() else {
-            return Vec::new();
+            return Rc::default();
         };
         if !state.visible || !state.look_visible {
-            return Vec::new();
+            return Rc::default();
         }
         let Some(look_index) = state.look_index else {
-            return Vec::new();
+            return Rc::default();
         };
-        let Some(look) = sprite.looks.get(look_index).cloned() else {
-            return Vec::new();
+        let key = CollisionCacheKey {
+            scene_revision: self.collision_scene_revision,
+            look_index,
+            x: state.x.to_bits(),
+            y: state.y.to_bits(),
+            direction: state.direction.to_bits(),
+            size: state.size.to_bits(),
+            rotation_style: state.rotation_style,
+        };
+        if let Some((cached_key, polygons)) = self.collision_polygon_cache.get(&instance_index) {
+            if *cached_key == key {
+                return Rc::clone(polygons);
+            }
+        }
+        let Some(look) = sprite.looks.get(look_index) else {
+            return Rc::default();
         };
         let Some(scene_name) = self.current_scene_name().map(str::to_owned) else {
-            return Vec::new();
+            return Rc::default();
         };
         let Some(definition_name) = self
             .scene
@@ -2105,7 +2181,7 @@ impl Execution {
             .and_then(|scene| scene.sprites.get(sprite.definition_index))
             .map(|definition| definition.name.clone())
         else {
-            return Vec::new();
+            return Rc::default();
         };
         if look.collision_polygon.is_none() && look.collision_rectangles.is_none() {
             if let Err(error) = crate::xml::hydrate_collision_asset(
@@ -2117,34 +2193,37 @@ impl Execution {
                 self.report.errors.push(format!("{}: {error}", sprite.name));
             }
         }
-        let cached = self
+        let visual_asset = self
             .project
             .visual_collision_cache
             .lock()
             .expect("cache visual envenenado")
             .get(&(scene_name, definition_name, look_index))
             .cloned();
-        let rectangles = if cached.is_some() {
-            cached
+        let rectangles = if visual_asset.is_some() {
+            visual_asset
                 .as_ref()
                 .and_then(|asset| asset.rectangles.as_deref())
         } else {
             look.collision_rectangles.as_deref()
         };
-        let polygon = if cached.is_some() {
-            cached
+        let polygon = if visual_asset.is_some() {
+            visual_asset
                 .as_ref()
                 .map(|asset| asset.polygon.as_slice())
         } else {
             look.collision_polygon.as_deref()
         };
-        crate::geometry::collision_polygons_from_parts(
+        let polygons = Rc::new(crate::geometry::collision_polygons_from_parts(
             &state,
             look.width,
             look.height,
             rectangles,
             polygon,
-        )
+        ));
+        self.collision_polygon_cache
+            .insert(instance_index, (key, Rc::clone(&polygons)));
+        polygons
     }
 
     fn collision_aabb(&self, instance_index: usize) -> Option<crate::geometry::Aabb> {
@@ -2227,8 +2306,8 @@ impl Execution {
 
     fn get_list(&self, sprite: &str, binding: &VariableBinding) -> Option<&Vec<Value>> {
         match binding.scope {
-            VariableScope::Global => self.global_lists.get(&binding.name),
-            VariableScope::Sprite => self.local_lists.get(sprite)?.get(&binding.name),
+            VariableScope::Global => self.global_lists.get(&binding.name).map(|list| list.as_ref()),
+            VariableScope::Sprite => self.local_lists.get(sprite)?.get(&binding.name).map(|list| list.as_ref()),
         }
     }
 
@@ -2248,7 +2327,7 @@ impl Execution {
         let Some(list) = list else {
             return false;
         };
-        let changed = operation(list);
+        let changed = operation(Rc::make_mut(list));
         if changed {
             self.dirty_lists.insert(binding.name.clone());
         }
@@ -2297,6 +2376,20 @@ impl Execution {
     }
 }
 
+pub(crate) fn owned_lists(lists: &SharedLists) -> BTreeMap<String, Vec<Value>> {
+    lists
+        .iter()
+        .map(|(name, values)| (name.clone(), values.as_ref().clone()))
+        .collect()
+}
+
+pub(crate) fn owned_local_lists(lists: &LocalLists) -> BTreeMap<String, BTreeMap<String, Vec<Value>>> {
+    lists
+        .iter()
+        .map(|(sprite, values)| (sprite.clone(), owned_lists(values)))
+        .collect()
+}
+
 pub(crate) fn initial_scene_states(scene: &RuntimeScene) -> BTreeMap<String, SpriteState> {
     scene
         .sprites
@@ -2338,8 +2431,8 @@ fn initialize_variable(
 }
 
 fn initialize_list(
-    globals: &mut BTreeMap<String, Vec<Value>>,
-    locals: &mut BTreeMap<String, BTreeMap<String, Vec<Value>>>,
+    globals: &mut SharedLists,
+    locals: &mut LocalLists,
     sprite: &str,
     binding: &VariableBinding,
 ) {
@@ -2405,6 +2498,25 @@ fn collect_variable_names(expr: &Expr, output: &mut BTreeSet<String>) {
         Expr::Function { arguments, .. } => {
             for argument in arguments {
                 collect_variable_names(argument, output);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn collect_list_names(expr: &Expr, output: &mut BTreeSet<String>) {
+    match expr {
+        Expr::List(name) => {
+            output.insert(name.clone());
+        }
+        Expr::Unary { expression, .. } => collect_list_names(expression, output),
+        Expr::Binary { left, right, .. } => {
+            collect_list_names(left, output);
+            collect_list_names(right, output);
+        }
+        Expr::Function { arguments, .. } => {
+            for argument in arguments {
+                collect_list_names(argument, output);
             }
         }
         _ => {}

@@ -10,8 +10,9 @@ Rustroid é o Pocket Code/Catroid Android com o runtime incremental em Rust inco
 - Variáveis, listas, sensores, colisões e funções fora desse subconjunto continuam usando o interpretador Java como fallback. A ausência da biblioteca também cai no Java; o app não deixa de abrir.
 - `RustroidBridge.runCatrobat(path, scene, maxFrames)` carrega e executa um `.catrobat` pelo `StepRunner` Rust e devolve um resumo JSON com frames, bricks, clones, sons, erros e bricks pendentes.
 - `RustRuntimeSession` mantém o scheduler Rust persistente e avança um frame por chamada; `load_project` aceita tanto `.catrobat` quanto o diretório descompactado do Pocket Code.
-- Quando a criação da sessão é bem-sucedida, `StageListener` não inicializa os scripts Java nem chama `stage.act()` para eles. `RustStageController` aplica os snapshots aos Looks, cria clones somente visuais, sincroniza textos/sons e encaminha multitouch ao Rust.
-- A troca de cena no runtime Rust reconstrói os atores da cena correspondente sem reiniciar a sessão. Falhas de criação/step são registradas como `RUST_RUNTIME_FALLBACK` e usam o caminho Java.
+- Quando a criação da sessão é bem-sucedida, `StageListener` não inicializa os scripts Java nem chama `stage.act()` para eles. `RustStageController` aplica os snapshots aos Looks, cria clones somente visuais, sincroniza textos/sons e encaminha multitouch ao Rust por um capture listener, antes que um `Look` consuma o evento.
+- A troca de cena no runtime Rust reconstrói os atores da cena correspondente sem reiniciar a sessão. O snapshot só é aplicado depois da troca das definições: o áudio anterior é limpo, os novos sons usam os sprites certos e o input é reinstalado. Falhas de criação/step são registradas como `RUST_RUNTIME_FALLBACK` e usam o caminho Java.
+- `visual_frame_snapshot()` evita copiar variáveis/listas e o mundo físico para cada frame da ponte. A avaliação copia apenas as variáveis referenciadas e compartilha listas com `Rc`; mutações usam copy-on-write, preservando clones e backups de cena.
 - O player desktop em Macroquad continua em `rust/crates/catroid-player`; ele não é empacotado no APK.
 
 O scheduler é Rust quando o log mostra `RUST_RUNTIME_ACTIVE`; o renderer continua sendo o libGDX do Pocket Code. Bricks ainda não portados aparecem em `RUST_RUNTIME_UNSUPPORTED`, portanto a integração continua incremental e não cobre todos os subsistemas Android.
@@ -34,7 +35,7 @@ O workflow `.github/workflows/rustroid.yml`:
 1. Executa os testes portáteis de `catroid-core`, `catroid-project` e `catroid-android`.
 2. Compila as três bibliotecas Android com `cargo-ndk`, API mínima 28.
 3. Executa `assembleCatroidDebug` e `assembleCatroidDebugAndroidTest` com JDK 21.
-4. Roda os testes JNI de fórmula e da sessão persistente em um emulador Android x86_64.
+4. Roda os testes JNI de fórmula, sessão persistente e 28 asserções de listas em um emulador Android x86_64, imagem AOSP ATD API 34 sobre `macos-15-intel`. `-PfailOnAndroidTestFailure=true` impede que o `ignoreFailures` histórico do Catroid esconda regressões.
 5. Confere as três `libcatroid_android.so` dentro do APK.
 6. Publica os artefatos `rustroid-debug-apk` e `rustroid-native-libs`.
 

@@ -73,8 +73,11 @@ public final class RustStageController {
 		Log.i(TAG, "RUST_RUNTIME_SCENE scene=" + scene.getName());
 	}
 
-	public JSONObject step(Stage stage, List<Sprite> sprites) throws IOException, JSONException {
-		JSONObject snapshot = session.step();
+	public JSONObject step() throws IOException {
+		return session.step();
+	}
+
+	public void applySnapshot(Stage stage, List<Sprite> sprites, JSONObject snapshot) throws JSONException {
 		syncSprites(stage, sprites, snapshot.getJSONArray("sprites"));
 		syncTextOverlays(stage, snapshot.optJSONArray("textOverlays"));
 		syncSounds(snapshot.optJSONArray("newSounds"), false);
@@ -87,7 +90,6 @@ public final class RustStageController {
 				Log.w(TAG, "RUST_RUNTIME_UNSUPPORTED " + current);
 			}
 		}
-		return snapshot;
 	}
 
 	private void syncSprites(Stage stage, List<Sprite> sprites, JSONArray states) throws JSONException {
@@ -148,7 +150,8 @@ public final class RustStageController {
 		if (sprite.look.getRotationMode() != rotationStyle) {
 			sprite.look.setRotationMode(rotationStyle);
 		}
-		sprite.look.setMotionDirectionInUserInterfaceDimensionUnit((float) state.optDouble("direction", 90.0));
+		setIfDifferent(sprite.look.getMotionDirectionInUserInterfaceDimensionUnit(),
+				(float) state.optDouble("direction", 90.0), sprite.look::setMotionDirectionInUserInterfaceDimensionUnit);
 		setIfDifferent(sprite.look.getSizeInUserInterfaceDimensionUnit(),
 				(float) state.optDouble("size", 100.0), sprite.look::setSizeInUserInterfaceDimensionUnit);
 		setIfDifferent(sprite.look.getXInUserInterfaceDimensionUnit(),

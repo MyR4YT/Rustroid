@@ -155,3 +155,12 @@ Os mesmos **133 testes** passaram nos perfis debug e release.
 - No Java, `RepeatAction` exige `currentTime >= 0,02` para reiniciar o corpo; `LoopUtil` habilita esse atraso no teste porque ele contém `TurnLeftBrick`. É um atraso semântico do loop, não um limitador de FPS do aparelho.
 - No runner Rust, uma ação por tarefa/frame virtual e o reinício cooperativo de broadcasts deixam os dois caminhos na mesma cadência. O resultado é artefato de scheduling incompatível, não evidência de gargalo de CPU.
 - Este diagnóstico não mede clones nem prova que não existam outros gargalos. Em release, `testSetAddVar`, `testFloatingPointArithmetic`, `testIfElse`, `testRepeat`, `testRepeatUntil` e `testWait` passaram em todas as suas 22 asserções somadas.
+
+## Project Double: dependências, snapshot e polígonos
+
+- Projeto externo: `C:/Users/Gilvania/Downloads/Project_ Double 2.5.newtrobat`, cena `Survival`, 600 frames, mesma semente e limite de 5.000.000 passos.
+- Antes: **1597,220 ms**; depois: **613,845 ms**, uma redução de **61,57% / 2,60×** no scheduler headless. Os dois runs executaram exatamente 54.391 bricks, 59.109 passos, 38.929 colisões, 36.308 condições e dois clones, sem alterar esses contadores.
+- A avaliação deixou de clonar todas as variáveis/listas e passou a copiar somente as variáveis referenciadas. Listas internas usam `Rc<Vec<Value>>` com `Rc::make_mut` nas mutações; clones e backups compartilham até a primeira escrita, enquanto `RunReport` continua com valores possuídos.
+- A ponte Android usa `visual_frame_snapshot`, sem clonar dados globais nem o mundo físico por frame. Polígonos transformados têm cache por revisão de cena, instância, look e estado geométrico completo; qualquer mudança de posição/direção/tamanho/look invalida a entrada.
+- `collides_with` coleta candidatos por índice em vez de clonar `RuntimeScene` por fórmula. O cache não altera regras de dano, imunidade ou ordem de scripts do projeto.
+- Workspace completo passou em debug e release após as mudanças. O benchmark mede apenas o scheduler no host Windows, não FPS nem o ganho final no APK/renderer Android.

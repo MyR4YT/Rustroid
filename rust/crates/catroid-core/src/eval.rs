@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::str::FromStr;
 
 use bigdecimal::{BigDecimal, Context as DecimalContext, RoundingMode};
@@ -21,7 +22,7 @@ pub enum ArithmeticMode {
 #[derive(Debug, Clone)]
 pub struct EvaluationContext {
     variables: HashMap<String, Value>,
-    lists: HashMap<String, Vec<Value>>,
+    lists: HashMap<String, Rc<Vec<Value>>>,
     sensors: HashMap<String, Value>,
     collisions: HashMap<String, bool>,
     touch_positions: Vec<(f64, f64, bool)>,
@@ -61,7 +62,11 @@ impl EvaluationContext {
     }
 
     pub fn set_list(&mut self, name: impl Into<String>, values: Vec<Value>) {
-        self.lists.insert(name.into(), values);
+        self.lists.insert(name.into(), Rc::new(values));
+    }
+
+    pub fn set_list_shared(&mut self, name: impl Into<String>, values: &Rc<Vec<Value>>) {
+        self.lists.insert(name.into(), Rc::clone(values));
     }
 
     pub fn set_sensor(&mut self, name: impl Into<String>, value: impl Into<Value>) {
@@ -106,7 +111,7 @@ impl EvaluationContext {
     }
 
     pub fn list(&self, name: &str) -> Option<&[Value]> {
-        self.lists.get(name).map(Vec::as_slice)
+        self.lists.get(name).map(|values| values.as_slice())
     }
 
     fn multi_finger_touched(&self, index: i32) -> f64 {
@@ -444,7 +449,7 @@ fn eval_function(
         }
         Function::NumberOfItems => match &arguments[0] {
             Expr::List(name) => Value::Number(
-                context.lists.get(name).map_or(0, Vec::len) as f64,
+                context.lists.get(name).map_or(0, |values| values.len()) as f64,
             ),
             _ => Value::Number(eval_length(&arguments[0], &values[0], context) as f64),
         },

@@ -898,9 +898,9 @@ fn run_scheduler_observed(
     }
     execution.report.active_scripts = execution.active_tasks.len();
     execution.report.global_variables = execution.globals.clone();
-    execution.report.global_lists = execution.global_lists.clone();
+    execution.report.global_lists = crate::runner::owned_lists(&execution.global_lists);
     execution.report.sprite_variables = execution.locals.clone();
-    execution.report.sprite_lists = execution.local_lists.clone();
+    execution.report.sprite_lists = crate::runner::owned_local_lists(&execution.local_lists);
     execution.sync_physics_report();
     deduplicate_report(&mut execution.report);
 }
