@@ -148,9 +148,10 @@ fn broadcast_wait_real_espera_todos_os_receptores() {
     assert!(report.succeeded(), "{report:#?}");
     assert_eq!(report.assertions.len(), 2);
     assert!(report.assertions.iter().all(|assertion| assertion.passed));
-    assert_eq!(report.executed_bricks, 72);
-    assert_eq!(report.steps, 106);
-    assert_eq!(report.frames, 33);
+    // WaitUntil satisfeito continua no mesmo frame; não cobra mais um atraso artificial.
+    assert_eq!(report.executed_bricks, 68);
+    assert_eq!(report.steps, 100);
+    assert_eq!(report.frames, 28);
     assert_eq!(report.broadcasts_sent, 2);
     assert_eq!(report.event_scripts_started, 6);
     assert!(report.finished);

@@ -46,9 +46,9 @@ repositories {
 }
 
 ext {
-    appId = 'org.catrobat.catroid'
-    appName = '@string/app_name'
-    manifestAppName = '@string/app_name'
+    appId = 'com.myr4.rustroid'
+    appName = 'Rustroid'
+    manifestAppName = 'Rustroid'
     manifestAppIcon = '@mipmap/ic_launcher'
 
     projectVersion = "0.9"

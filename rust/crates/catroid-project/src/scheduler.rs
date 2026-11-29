@@ -1531,7 +1531,7 @@ fn step_task_frame(
         let before_kind = script.bricks.get(before_pc).map(|brick| brick.kind.as_str());
         let before_executed = execution.report.executed_bricks;
         let outcome = step_task(execution, sprite, task, others_idle, temporal_physics);
-        if outcome != StepOutcome::Continue || temporal_physics {
+        if outcome != StepOutcome::Continue {
             return (outcome, false);
         }
         let structural = matches!(
@@ -1548,7 +1548,7 @@ fn step_task_frame(
                     | "LoopEndBrick"
                     | "LoopEndlessBrick"
             )
-        );
+        ) || (before_kind == Some("WaitUntilBrick") && task.pc == before_pc + 1);
         if !structural && execution.report.executed_bricks > before_executed {
             task.actions_executed += 1;
         }
@@ -2659,6 +2659,43 @@ mod tests {
         assert_eq!(report.steps, 7);
         assert!(report.frames <= 7);
         assert!(!report.succeeded());
+    }
+
+    #[test]
+    fn temporal_physics_encadeia_estrutura_e_preserva_acoes_e_esperas() {
+        fn movement_project(with_wait: bool, with_point: bool) -> Project {
+            let mut bricks = vec![
+                brick("ForeverBrick"),
+                with_formula(brick("IfThenLogicBeginBrick"), "IF_CONDITION", number(1.0)),
+            ];
+            if with_wait {
+                bricks.push(with_formula(brick("WaitUntilBrick"), "WAIT_CONDITION", number(1.0)));
+            }
+            if with_point {
+                bricks.push(with_formula(brick("PointInDirectionBrick"), "DEGREES", number(90.0)));
+            }
+            bricks.extend([
+                with_formula(brick("MoveNStepsBrick"), "STEPS", number(10.0)),
+                brick("IfThenLogicEndBrick"),
+                brick("LoopEndlessBrick"),
+            ]);
+            let mut project = project(bricks);
+            project.scenes[0].sprites[0].scripts.push(event_script(
+                "WhenConditionScript",
+                None,
+                None,
+                vec![brick("GlideToBrick")],
+            ));
+            project
+        }
+
+        let movement = StepRunner::seeded(1).run(&movement_project(false, false), None, 1_000, 6);
+        assert_eq!(movement.states["sprite"].x, 60.0, "{movement:#?}");
+        let pointed = StepRunner::seeded(1).run(&movement_project(false, true), None, 1_000, 6);
+        assert_eq!(pointed.states["sprite"].x, 30.0, "{pointed:#?}");
+        let waiting = StepRunner::seeded(1).run(&movement_project(true, true), None, 1_000, 6);
+        assert_eq!(waiting.states["sprite"].x, 30.0, "{waiting:#?}");
+        assert!(movement.errors.is_empty() && pointed.errors.is_empty() && waiting.errors.is_empty());
     }
 
     #[test]
