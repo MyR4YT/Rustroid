@@ -186,7 +186,9 @@ public class RustroidRuntimeSessionTest {
 	public void sharedCloneLooksReuseNativeAssetsWithoutSharingFlipOrDisposal() {
 		Pixmap pixmap = mock(Pixmap.class);
 		Texture texture = mock(Texture.class);
-		TextureRegion sourceRegion = new TextureRegion(texture, 0, 0, 64, 64);
+		when(texture.getWidth()).thenReturn(64);
+		when(texture.getHeight()).thenReturn(64);
+		TextureRegion sourceRegion = new TextureRegion(texture);
 		LookData source = mock(LookData.class);
 		when(source.getName()).thenReturn("Peixe");
 		when(source.getFile()).thenReturn(new File("peixe.png"));
