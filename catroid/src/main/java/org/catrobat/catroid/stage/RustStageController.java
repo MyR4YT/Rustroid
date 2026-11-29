@@ -163,10 +163,9 @@ public final class RustStageController {
 		clone.isClone = true;
 		clone.myOriginal = original.isClone ? original.myOriginal : original;
 		for (LookData look : original.getLookList()) {
-			clone.getLookList().add(new LookData(look.getName(), look.getFile()));
+			clone.getLookList().add(new RustSharedLookData(look));
 		}
 		clone.getSoundList().addAll(original.getSoundList());
-		clone.look.createBrightnessContrastHueShader();
 		if (!clone.getLookList().isEmpty()) {
 			clone.look.setLookData(clone.getLookList().get(0));
 		}

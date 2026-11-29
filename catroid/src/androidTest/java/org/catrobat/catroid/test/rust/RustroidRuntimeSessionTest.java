@@ -11,6 +11,11 @@ package org.catrobat.catroid.test.rust;
 
 import android.content.Context;
 
+import com.badlogic.gdx.graphics.Pixmap;
+import com.badlogic.gdx.graphics.Texture;
+import com.badlogic.gdx.graphics.g2d.TextureRegion;
+
+import org.catrobat.catroid.common.LookData;
 import org.catrobat.catroid.content.Project;
 import org.catrobat.catroid.content.Scene;
 import org.catrobat.catroid.content.Sprite;
@@ -21,6 +26,7 @@ import org.catrobat.catroid.rust.RustRuntimeSession;
 import org.catrobat.catroid.rust.RustroidBridge;
 import org.catrobat.catroid.stage.RustFramePacer;
 import org.catrobat.catroid.stage.RustPoseInterpolator;
+import org.catrobat.catroid.stage.RustSharedLookData;
 import org.catrobat.catroid.stage.RustUserDataSync;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -38,8 +44,15 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNotSame;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 @RunWith(AndroidJUnit4.class)
 public class RustroidRuntimeSessionTest {
@@ -167,6 +180,29 @@ public class RustroidRuntimeSessionTest {
 		poses.beginSnapshot();
 		poses.put("Peixe", 20.0, 0.0, 90.0);
 		assertEquals(5.0, poses.interpolate("Peixe", 0.25).x, 0.0001);
+	}
+
+	@Test
+	public void sharedCloneLooksReuseNativeAssetsWithoutSharingFlipOrDisposal() {
+		Pixmap pixmap = mock(Pixmap.class);
+		Texture texture = mock(Texture.class);
+		TextureRegion sourceRegion = new TextureRegion(texture);
+		LookData source = mock(LookData.class);
+		when(source.getName()).thenReturn("Peixe");
+		when(source.getFile()).thenReturn(new File("peixe.png"));
+		when(source.getPixmap()).thenReturn(pixmap);
+		when(source.getTextureRegion()).thenReturn(sourceRegion);
+
+		RustSharedLookData shared = new RustSharedLookData(source);
+		assertSame(pixmap, shared.getPixmap());
+		assertNotSame(sourceRegion, shared.getTextureRegion());
+		assertSame(texture, shared.getTextureRegion().getTexture());
+		shared.getTextureRegion().flip(true, false);
+		assertTrue(shared.getTextureRegion().isFlipX());
+		assertFalse(sourceRegion.isFlipX());
+		shared.dispose();
+		verify(texture, never()).dispose();
+		verify(pixmap, never()).dispose();
 	}
 
 	@Test
