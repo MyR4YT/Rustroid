@@ -186,7 +186,7 @@ public class RustroidRuntimeSessionTest {
 	public void sharedCloneLooksReuseNativeAssetsWithoutSharingFlipOrDisposal() {
 		Pixmap pixmap = mock(Pixmap.class);
 		Texture texture = mock(Texture.class);
-		TextureRegion sourceRegion = new TextureRegion(texture);
+		TextureRegion sourceRegion = new TextureRegion(texture, 0, 0, 64, 64);
 		LookData source = mock(LookData.class);
 		when(source.getName()).thenReturn("Peixe");
 		when(source.getFile()).thenReturn(new File("peixe.png"));
@@ -194,12 +194,12 @@ public class RustroidRuntimeSessionTest {
 		when(source.getTextureRegion()).thenReturn(sourceRegion);
 
 		RustSharedLookData shared = new RustSharedLookData(source);
-		assertSame(pixmap, shared.getPixmap());
-		assertNotSame(sourceRegion, shared.getTextureRegion());
-		assertSame(texture, shared.getTextureRegion().getTexture());
+		assertSame("O pixmap deve ser compartilhado", pixmap, shared.getPixmap());
+		assertNotSame("O flip precisa de uma TextureRegion independente", sourceRegion, shared.getTextureRegion());
+		assertSame("A textura nativa deve ser compartilhada", texture, shared.getTextureRegion().getTexture());
 		shared.getTextureRegion().flip(true, false);
-		assertTrue(shared.getTextureRegion().isFlipX());
-		assertFalse(sourceRegion.isFlipX());
+		assertTrue("O flip do clone não foi aplicado", shared.getTextureRegion().isFlipX());
+		assertFalse("O flip do clone alterou o original", sourceRegion.isFlipX());
 		shared.dispose();
 		verify(texture, never()).dispose();
 		verify(pixmap, never()).dispose();
