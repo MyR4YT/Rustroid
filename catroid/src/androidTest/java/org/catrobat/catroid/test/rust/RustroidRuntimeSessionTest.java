@@ -20,6 +20,7 @@ import org.catrobat.catroid.io.XstreamSerializer;
 import org.catrobat.catroid.rust.RustRuntimeSession;
 import org.catrobat.catroid.rust.RustroidBridge;
 import org.catrobat.catroid.stage.RustFramePacer;
+import org.catrobat.catroid.stage.RustPoseInterpolator;
 import org.catrobat.catroid.stage.RustUserDataSync;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -148,6 +149,24 @@ public class RustroidRuntimeSessionTest {
 			steps += pacer.advance(1.0f / fps);
 		}
 		return steps;
+	}
+
+	@Test
+	public void poseInterpolatorKeepsOriginAcrossWholeRenderBatch() {
+		RustPoseInterpolator poses = new RustPoseInterpolator();
+		poses.beginSnapshot();
+		poses.put("Peixe", 0.0, 0.0, 90.0);
+		poses.beginLogicBatch();
+		poses.beginSnapshot();
+		poses.put("Peixe", 10.0, 0.0, 90.0);
+		poses.beginSnapshot();
+		poses.put("Peixe", 20.0, 0.0, 90.0);
+		assertEquals(0.0, poses.interpolate("Peixe", 0.0).x, 0.0001);
+		assertEquals(10.0, poses.interpolate("Peixe", 0.5).x, 0.0001);
+		assertEquals(20.0, poses.interpolate("Peixe", 1.0).x, 0.0001);
+		poses.beginSnapshot();
+		poses.put("Peixe", 20.0, 0.0, 90.0);
+		assertEquals(5.0, poses.interpolate("Peixe", 0.25).x, 0.0001);
 	}
 
 	@Test

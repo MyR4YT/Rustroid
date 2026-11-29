@@ -700,6 +700,9 @@ public class StageListener implements ApplicationListener {
 	private void stepRustRuntime() {
 		try {
 			int steps = rustFramePacer.advance(Gdx.graphics.getDeltaTime());
+			if (steps > 0 && rustStageController != null) {
+				rustStageController.beginLogicBatch();
+			}
 			for (int index = 0; index < steps && rustStageController != null; index++) {
 				JSONObject snapshot = rustStageController.step();
 				String nativeScene = snapshot.optString("scene");
