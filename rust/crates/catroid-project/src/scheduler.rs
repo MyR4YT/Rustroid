@@ -1515,6 +1515,13 @@ fn sprite_uses_temporal_physics(execution: &Execution, sprite: &RuntimeSprite) -
         })
 }
 
+fn task_in_loop_body(task: &Task, pc: usize) -> bool {
+    task.jumps
+        .loop_start
+        .iter()
+        .any(|(end, start)| pc > *start && pc < *end)
+}
+
 fn step_task_frame(
     execution: &mut Execution,
     sprite: &RuntimeSprite,
@@ -1529,6 +1536,7 @@ fn step_task_frame(
         };
         let before_pc = task.pc;
         let before_kind = script.bricks.get(before_pc).map(|brick| brick.kind.as_str());
+        let loop_body = task_in_loop_body(task, before_pc);
         let before_executed = execution.report.executed_bricks;
         let outcome = step_task(execution, sprite, task, others_idle, temporal_physics);
         if outcome != StepOutcome::Continue {
@@ -1577,14 +1585,21 @@ fn step_task_frame(
         } else {
             false
         };
+        let loop_iteration = matches!(before_kind, Some("LoopEndBrick" | "LoopEndlessBrick"))
+            && task.pc != before_pc + 1;
+        let waiting_for_condition = matches!(before_kind, Some("WaitUntilBrick" | "WaitTillIdleBrick"))
+            && task.pc == before_pc;
+        let blocked = task.wait_seconds.is_some()
+            || task.waiting_for_broadcast.is_some()
+            || task.glide.is_some()
+            || waiting_for_condition;
+        let dispatch_event = before_kind == Some("BroadcastBrick");
         let yields = if task.user_defined_invocation && !task.user_defined_screen_refresh {
-            task.wait_seconds.is_some() || task.waiting_for_broadcast.is_some() || task.glide.is_some()
+            blocked || dispatch_event
         } else {
-            !structural
-                || empty_loop
-                || task.wait_seconds.is_some()
-                || task.waiting_for_broadcast.is_some()
-                || task.glide.is_some()
+            // No corpo do loop, a sequência instantânea avança no mesmo update.
+            // Fora dele, SequenceAction continua cedendo uma ação comum por frame.
+            loop_iteration || empty_loop || blocked || dispatch_event || (!loop_body && !structural)
         };
         if trace_sprite(&sprite.name) && matches!(before_kind, Some("LoopEndBrick" | "LoopEndlessBrick")) {
             eprintln!(
@@ -1627,7 +1642,7 @@ fn step_task(
         if advance_glide(execution, &sprite.name, task) {
             task.glide = None;
             task.pc += 1;
-            if temporal_physics {
+            if temporal_physics && !task_in_loop_body(task, task.pc - 1) {
                 return step_task(execution, sprite, task, others_idle, temporal_physics);
             }
         }
@@ -1640,7 +1655,7 @@ fn step_task(
         }
         task.wait_seconds = None;
         task.pc += 1;
-        if temporal_physics {
+        if temporal_physics && !task_in_loop_body(task, task.pc - 1) {
             return step_task(execution, sprite, task, others_idle, temporal_physics);
         }
         return StepOutcome::Continue;
@@ -1854,7 +1869,7 @@ fn step_task(
                     let seconds = value.number();
                     if seconds.is_nan() || seconds <= 0.0 {
                         task.pc += 1;
-                        if temporal_physics {
+                        if temporal_physics && !task_in_loop_body(task, task.pc - 1) {
                             return step_task(execution, sprite, task, others_idle, temporal_physics);
                         }
                     } else {
@@ -1971,13 +1986,15 @@ fn step_task(
             Control::Continue => {
                 task.pc += 1;
                 if temporal_physics
+                    && !task_in_loop_body(task, task.pc - 1)
                     && matches!(
                         brick.kind.as_str(),
                         "SetGravityBrick"
                             | "SetPhysicsObjectTypeBrick"
                             | "ResetTimerBrick"
                             | "BroadcastBrick"
-                    ) {
+                    )
+                {
                     return step_task(execution, sprite, task, others_idle, temporal_physics);
                 }
                 StepOutcome::Continue
@@ -2692,9 +2709,9 @@ mod tests {
         let movement = StepRunner::seeded(1).run(&movement_project(false, false), None, 1_000, 6);
         assert_eq!(movement.states["sprite"].x, 60.0, "{movement:#?}");
         let pointed = StepRunner::seeded(1).run(&movement_project(false, true), None, 1_000, 6);
-        assert_eq!(pointed.states["sprite"].x, 30.0, "{pointed:#?}");
+        assert_eq!(pointed.states["sprite"].x, 60.0, "{pointed:#?}");
         let waiting = StepRunner::seeded(1).run(&movement_project(true, true), None, 1_000, 6);
-        assert_eq!(waiting.states["sprite"].x, 30.0, "{waiting:#?}");
+        assert_eq!(waiting.states["sprite"].x, 60.0, "{waiting:#?}");
         assert!(movement.errors.is_empty() && pointed.errors.is_empty() && waiting.errors.is_empty());
     }
 
@@ -3896,7 +3913,7 @@ mod tests {
         assert!(report.errors.is_empty(), "{report:#?}");
         assert_eq!(report.frames, 4);
         assert_eq!(report.states["sprite"].x, 24.0);
-        assert_eq!(report.executed_bricks, 15);
+        assert_eq!(report.executed_bricks, 17);
     }
 
     #[test]

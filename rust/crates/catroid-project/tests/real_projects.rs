@@ -99,7 +99,9 @@ fn pong_executa_looks_e_bordas_sem_erros_nem_bricks_ausentes() {
     assert!(report.unsupported_bricks.is_empty(), "{:#?}", report.unsupported_bricks);
     assert!(report.stopped_on_limit);
     assert_eq!(report.frames, 1_000);
-    assert_eq!(report.executed_bricks, 11_102, "{report:#?}");
+    // O lote dentro dos loops executa mais bricks por frame, sem alterar o limite de 1.000 frames.
+    assert_eq!(report.executed_bricks, 16_080, "{report:#?}");
+    assert_eq!(report.steps, 16_082, "{report:#?}");
     assert!(report.bounce_events > 0, "{report:#?}");
     assert!(report.states.values().all(|state| state.look_index.is_some()));
     assert!(report.states.values().all(|state| {

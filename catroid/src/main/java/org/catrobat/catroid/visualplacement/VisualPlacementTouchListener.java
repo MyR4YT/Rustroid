@@ -26,107 +26,198 @@ package org.catrobat.catroid.visualplacement;
 import android.view.MotionEvent;
 import android.widget.ImageView;
 
-import java.util.ArrayList;
-import java.util.List;
-
 public class VisualPlacementTouchListener {
+	private static final int INVALID_POINTER_ID = -1;
+	private static final long NO_TAP = Long.MIN_VALUE;
+	private static final long DOUBLE_TAP_TIMEOUT_MS = 300;
+	private static final float TOUCH_SLOP_SQUARED = 24f * 24f;
+	private static final float DOUBLE_TAP_DISTANCE_SQUARED = 100f * 100f;
 
-	private Mode mode;
-	private static final long TAP_DELAY_THRESHOLD = 100;
-	private static final long JITTER_DELAY_THRESHOLD = 30;
-	private static final float JITTER_DISTANCE_THRESHOLD = 10.f * 10.f;
+	private Mode mode = Mode.IDLE;
+	private int primaryPointerId = INVALID_POINTER_ID;
+	private int secondaryPointerId = INVALID_POINTER_ID;
+	private float downX;
+	private float downY;
 	private float previousX;
 	private float previousY;
-	private List<TouchEventData> recentTouchEventsData = new ArrayList<>();
-
-	private final class TouchEventData {
-		private final long timeStamp;
-		private final float xCoordinate;
-		private final float yCoordinate;
-
-		private TouchEventData(long time, float x, float y) {
-			timeStamp = time;
-			xCoordinate = x;
-			yCoordinate = y;
-		}
-	}
-
-	private void setMode(Mode mode) {
-		this.mode = mode;
-	}
+	private boolean doubleTapArmed;
+	private boolean multiTouchGesture;
+	private long lastTapTime = NO_TAP;
+	private float lastTapX;
+	private float lastTapY;
 
 	public boolean onTouch(ImageView imageView, MotionEvent event, CoordinateInterface coordinateInterface) {
-		if (event.getPointerId(0) == 0) {
-			float currentX = event.getRawX();
-			float currentY = event.getRawY();
-			long motionEventTime = event.getEventTime();
+		switch (event.getActionMasked()) {
+			case MotionEvent.ACTION_DOWN:
+				handleDown(event);
+				break;
+			case MotionEvent.ACTION_POINTER_DOWN:
+				handlePointerDown(event);
+				break;
+			case MotionEvent.ACTION_MOVE:
+				handleMove(event, coordinateInterface);
+				break;
+			case MotionEvent.ACTION_POINTER_UP:
+				handlePointerUp(event);
+				break;
+			case MotionEvent.ACTION_UP:
+				handleUp(event, coordinateInterface);
+				break;
+			case MotionEvent.ACTION_CANCEL:
+				resetGesture();
+				lastTapTime = NO_TAP;
+				break;
+			default:
+				return false;
+		}
+		return true;
+	}
 
-			switch (event.getAction()) {
-				case MotionEvent.ACTION_DOWN:
-					setMode(Mode.TAP);
-					previousX = currentX;
-					previousY = currentY;
-					recentTouchEventsData.add(new TouchEventData(motionEventTime, currentX, currentY));
-					break;
-				case MotionEvent.ACTION_CANCEL:
-				case MotionEvent.ACTION_UP:
-					if (mode == Mode.TAP) {
-						imageView.setX(event.getX() - (float) imageView.getWidth() / 2);
-						imageView.setY(event.getY() - (float) imageView.getHeight() / 2);
-					} else {
-						removeObsoleteTouchEventsData(motionEventTime);
-						float dX = currentX - previousX;
-						float dY = currentY - previousY;
-						if (!recentTouchEventsData.isEmpty() && recentTouchEventsData.size() > 1) {
-							TouchEventData oldestEntry = recentTouchEventsData.get(0);
-							float distanceCorrectionX = currentX - oldestEntry.xCoordinate;
-							float distanceCorrectionY = currentY - oldestEntry.yCoordinate;
-							double distance = distanceCorrectionX * distanceCorrectionX + distanceCorrectionY * distanceCorrectionY;
-							if (distance < JITTER_DISTANCE_THRESHOLD && distance != 0) {
-								dX -= distanceCorrectionX;
-								dY -= distanceCorrectionY;
-							}
-						}
-						imageView.setX(imageView.getX() + dX);
-						imageView.setY(imageView.getY() + dY);
-					}
-					break;
-				case MotionEvent.ACTION_MOVE:
-					long delayTime = motionEventTime - event.getDownTime();
-					if (delayTime > TAP_DELAY_THRESHOLD) {
-						setMode(Mode.MOVE);
-						float dX = currentX - previousX;
-						float dY = currentY - previousY;
-						imageView.setX(imageView.getX() + dX);
-						imageView.setY(imageView.getY() + dY);
-						recentTouchEventsData.add(new TouchEventData(motionEventTime, currentX, currentY));
-						previousX = currentX;
-						previousY = currentY;
-						removeObsoleteTouchEventsData(motionEventTime);
-					}
-					break;
+	private void handleDown(MotionEvent event) {
+		resetGesture();
+		primaryPointerId = event.getPointerId(0);
+		mode = Mode.TAP;
+		downX = event.getX(0);
+		downY = event.getY(0);
+		previousX = downX;
+		previousY = downY;
+		doubleTapArmed = isDoubleTapDown(event.getEventTime(), downX, downY);
+	}
+
+	private void handlePointerDown(MotionEvent event) {
+		if (primaryPointerId == INVALID_POINTER_ID || secondaryPointerId != INVALID_POINTER_ID) {
+			return;
+		}
+		int actionIndex = event.getActionIndex();
+		int pointerId = event.getPointerId(actionIndex);
+		if (pointerId == primaryPointerId) {
+			return;
+		}
+		secondaryPointerId = pointerId;
+		mode = Mode.PAN;
+		multiTouchGesture = true;
+		doubleTapArmed = false;
+		lastTapTime = NO_TAP;
+		updatePreviousCentroid(event);
+	}
+
+	private void handleMove(MotionEvent event, CoordinateInterface coordinateInterface) {
+		if (mode == Mode.PAN) {
+			int primaryIndex = event.findPointerIndex(primaryPointerId);
+			int secondaryIndex = event.findPointerIndex(secondaryPointerId);
+			if (primaryIndex < 0 || secondaryIndex < 0) {
+				return;
 			}
-			coordinateInterface.setXCoordinate(imageView.getX());
-			coordinateInterface.setYCoordinate(-imageView.getY());
-			return true;
+			float currentX = (event.getX(primaryIndex) + event.getX(secondaryIndex)) / 2f;
+			float currentY = (event.getY(primaryIndex) + event.getY(secondaryIndex)) / 2f;
+			panCameraBy(currentX - previousX, currentY - previousY, coordinateInterface);
+			previousX = currentX;
+			previousY = currentY;
+			return;
+		}
+		int primaryIndex = event.findPointerIndex(primaryPointerId);
+		if (primaryIndex < 0 || (mode != Mode.TAP && mode != Mode.MOVE)) {
+			return;
+		}
+		float currentX = event.getX(primaryIndex);
+		float currentY = event.getY(primaryIndex);
+		if (mode == Mode.TAP && distanceSquared(currentX - downX, currentY - downY) > TOUCH_SLOP_SQUARED) {
+			mode = Mode.MOVE;
+			doubleTapArmed = false;
+			lastTapTime = NO_TAP;
+			dragObjectBy(currentX - downX, currentY - downY, coordinateInterface);
+		} else if (mode == Mode.MOVE) {
+			dragObjectBy(currentX - previousX, currentY - previousY, coordinateInterface);
+		}
+		previousX = currentX;
+		previousY = currentY;
+	}
+
+	private void handlePointerUp(MotionEvent event) {
+		if (mode != Mode.PAN) {
+			return;
+		}
+		int liftedPointerId = event.getPointerId(event.getActionIndex());
+		if (liftedPointerId != primaryPointerId && liftedPointerId != secondaryPointerId) {
+			return;
+		}
+		int remainingPointerId = liftedPointerId == primaryPointerId ? secondaryPointerId : primaryPointerId;
+		int remainingIndex = event.findPointerIndex(remainingPointerId);
+		if (remainingIndex >= 0) {
+			primaryPointerId = remainingPointerId;
+			secondaryPointerId = INVALID_POINTER_ID;
+			mode = Mode.MOVE;
+			previousX = event.getX(remainingIndex);
+			previousY = event.getY(remainingIndex);
 		} else {
-			return false;
+			resetGesture();
 		}
 	}
 
-	private void removeObsoleteTouchEventsData(long timeStamp) {
-		List<TouchEventData> obsoleteTouchEventsData = new ArrayList<>();
-		for (TouchEventData touchEventData : recentTouchEventsData) {
-			if (touchEventData != null) {
-				if ((timeStamp - touchEventData.timeStamp) > JITTER_DELAY_THRESHOLD) {
-					obsoleteTouchEventsData.add(touchEventData);
-				} else {
-					break;
-				}
+	private void handleUp(MotionEvent event, CoordinateInterface coordinateInterface) {
+		int primaryIndex = event.findPointerIndex(primaryPointerId);
+		if (primaryIndex < 0) {
+			resetGesture();
+			return;
+		}
+		float currentX = event.getX(primaryIndex);
+		float currentY = event.getY(primaryIndex);
+		if (mode == Mode.MOVE) {
+			dragObjectBy(currentX - previousX, currentY - previousY, coordinateInterface);
+		} else if (mode == Mode.TAP && !multiTouchGesture) {
+			boolean isTap = event.getEventTime() - event.getDownTime() <= DOUBLE_TAP_TIMEOUT_MS;
+			if (doubleTapArmed && isTap) {
+				coordinateInterface.placeObjectAt(currentX, currentY);
+				lastTapTime = NO_TAP;
+			} else if (isTap) {
+				lastTapTime = event.getEventTime();
+				lastTapX = currentX;
+				lastTapY = currentY;
+			} else {
+				lastTapTime = NO_TAP;
 			}
 		}
-		recentTouchEventsData.removeAll(obsoleteTouchEventsData);
+		resetGesture();
 	}
 
-	public enum Mode {MOVE, TAP}
+	private boolean isDoubleTapDown(long eventTime, float x, float y) {
+		return lastTapTime != NO_TAP && eventTime - lastTapTime >= 0
+				&& eventTime - lastTapTime <= DOUBLE_TAP_TIMEOUT_MS
+				&& distanceSquared(x - lastTapX, y - lastTapY) <= DOUBLE_TAP_DISTANCE_SQUARED;
+	}
+
+	private void updatePreviousCentroid(MotionEvent event) {
+		int primaryIndex = event.findPointerIndex(primaryPointerId);
+		int secondaryIndex = event.findPointerIndex(secondaryPointerId);
+		if (primaryIndex >= 0 && secondaryIndex >= 0) {
+			previousX = (event.getX(primaryIndex) + event.getX(secondaryIndex)) / 2f;
+			previousY = (event.getY(primaryIndex) + event.getY(secondaryIndex)) / 2f;
+		}
+	}
+
+	private void dragObjectBy(float deltaX, float deltaY, CoordinateInterface coordinateInterface) {
+		if (deltaX != 0f || deltaY != 0f) {
+			coordinateInterface.dragObjectBy(deltaX, deltaY);
+		}
+	}
+
+	private void panCameraBy(float deltaX, float deltaY, CoordinateInterface coordinateInterface) {
+		if (deltaX != 0f || deltaY != 0f) {
+			coordinateInterface.panCameraBy(deltaX, deltaY);
+		}
+	}
+
+	private void resetGesture() {
+		mode = Mode.IDLE;
+		primaryPointerId = INVALID_POINTER_ID;
+		secondaryPointerId = INVALID_POINTER_ID;
+		doubleTapArmed = false;
+		multiTouchGesture = false;
+	}
+
+	private static float distanceSquared(float deltaX, float deltaY) {
+		return deltaX * deltaX + deltaY * deltaY;
+	}
+
+	public enum Mode {IDLE, MOVE, TAP, PAN}
 }

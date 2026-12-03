@@ -26,4 +26,7 @@ package org.catrobat.catroid.visualplacement;
 public interface CoordinateInterface {
 	void setXCoordinate(float xCoordinate);
 	void setYCoordinate(float yCoordinate);
+	void dragObjectBy(float deltaX, float deltaY);
+	void panCameraBy(float deltaX, float deltaY);
+	void placeObjectAt(float screenX, float screenY);
 }

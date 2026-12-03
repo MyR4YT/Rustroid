@@ -963,6 +963,45 @@ impl Execution {
                     Err(error) => self.report.errors.push(format!("{sprite}: {error}")),
                 }
             }
+            "StoreCSVIntoUserListBrick" => {
+                let Some(binding) = brick.list.clone() else {
+                    return Control::Continue;
+                };
+                // O upstream limpa antes de avaliar: a própria fórmula pode ler a lista alvo.
+                self.mutate_list(sprite, &binding, |list| {
+                    list.clear();
+                    true
+                });
+                let csv = match self.eval_optional(
+                    sprite,
+                    brick.formulas.get("STORE_CSV_INTO_USERLIST_CSV"),
+                ) {
+                    Ok(value) => value.to_display_string(),
+                    Err(error) => {
+                        self.report.errors.push(format!("{sprite}: {error}"));
+                        return Control::Continue;
+                    }
+                };
+                let column = match self.eval_optional(
+                    sprite,
+                    brick.formulas.get("STORE_CSV_INTO_USERLIST_COLUMN"),
+                ) {
+                    Ok(value) => value.number() as i32 - 1,
+                    Err(error) => {
+                        self.report.errors.push(format!("{sprite}: {error}"));
+                        return Control::Continue;
+                    }
+                };
+                let values = if column >= 0 {
+                    extract_csv_column(&csv, column as usize).unwrap_or_default()
+                } else {
+                    Vec::new()
+                };
+                self.mutate_list(sprite, &binding, |list| {
+                    *list = values;
+                    true
+                });
+            }
             "DeleteItemOfUserListBrick" => {
                 let not_empty = brick
                     .list
@@ -2607,6 +2646,116 @@ fn collect_collision_targets(expr: &Expr, output: &mut BTreeSet<String>) {
     }
 }
 
+fn csv_separator(data: &str) -> char {
+    let mut quoted = false;
+    for character in data.chars() {
+        match character {
+            '"' => quoted = !quoted,
+            ',' | ';' if !quoted => return character,
+            '\r' | '\n' if !quoted => break,
+            _ => {}
+        }
+    }
+    ','
+}
+
+/// Extrai apenas uma coluna em O(n), sem materializar a tabela ou os outros campos.
+/// `None` representa CSV inválido (por exemplo, aspas não terminadas), que deixa a lista vazia.
+fn extract_csv_column(data: &str, column: usize) -> Option<Vec<Value>> {
+    let separator = csv_separator(data);
+    let mut characters = data.chars().peekable();
+    let mut output = Vec::new();
+    let mut field = String::new();
+    let mut selected = String::new();
+    let mut field_index = 0_usize;
+    let mut field_started = false;
+    let mut found_in_row = false;
+    let mut found_any = false;
+    let mut in_quotes = false;
+    let mut at_row_start = true;
+
+    macro_rules! capture_field {
+        () => {{
+            if field_index == column {
+                selected = std::mem::take(&mut field);
+                found_in_row = true;
+            } else {
+                field.clear();
+            }
+        }};
+    }
+    macro_rules! finish_field {
+        () => {{
+            capture_field!();
+            field_index += 1;
+            field_started = false;
+        }};
+    }
+    macro_rules! push_row {
+        () => {{
+            if found_in_row {
+                output.push(Value::Text(std::mem::take(&mut selected)));
+                found_any = true;
+            } else {
+                output.push(Value::Text(String::new()));
+            }
+        }};
+    }
+    macro_rules! finish_row {
+        () => {{
+            capture_field!();
+            push_row!();
+            field_index = 0;
+            field_started = false;
+            found_in_row = false;
+            at_row_start = true;
+        }};
+    }
+
+    while let Some(character) = characters.next() {
+        at_row_start = false;
+        if in_quotes {
+            if character == '"' {
+                if characters.peek() == Some(&'"') {
+                    characters.next();
+                    if field_index == column {
+                        field.push('"');
+                    }
+                } else {
+                    in_quotes = false;
+                }
+            } else if field_index == column {
+                field.push(character);
+            }
+            continue;
+        }
+        if character == '"' && !field_started && field.is_empty() {
+            in_quotes = true;
+            field_started = true;
+        } else if character == separator {
+            finish_field!();
+        } else if character == '\r' || character == '\n' {
+            if character == '\r' && characters.peek() == Some(&'\n') {
+                characters.next();
+            }
+            finish_row!();
+        } else {
+            field_started = true;
+            if field_index == column {
+                field.push(character);
+            }
+        }
+    }
+    if in_quotes {
+        return None;
+    }
+    if !at_row_start {
+        capture_field!();
+        push_row!();
+    }
+    if found_any { Some(output) } else { Some(Vec::new()) }
+}
+
 pub(crate) fn is_supported(kind: &str) -> bool {
     matches!(
         kind,
@@ -2623,6 +2772,7 @@ pub(crate) fn is_supported(kind: &str) -> bool {
             | "AssertEqualsBrick"
             | "AssertUserListsBrick"
             | "AddItemToUserListBrick"
+            | "StoreCSVIntoUserListBrick"
             | "DeleteItemOfUserListBrick"
             | "InsertItemIntoUserListBrick"
             | "ReplaceItemInUserListBrick"
@@ -2707,6 +2857,40 @@ mod tests {
     fn set_variable_converte_numero_mas_preserva_string_literal() {
         assert_eq!(convert_set_variable(Value::from("1.0"), false).number(), 1.0);
         assert_eq!(convert_set_variable(Value::from("1.0"), true), Value::from("1.0"));
+    }
+
+    fn csv_strings(data: &str, column: usize) -> Vec<String> {
+        extract_csv_column(data, column)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|value| value.to_display_string())
+            .collect()
+    }
+
+    #[test]
+    fn csv_extrai_apenas_a_coluna_com_aspas_e_separadores() {
+        let data = "nome,observacao\n\"gato,miau\",\"dorme \"\"bastante\"\"\"\ncachorro,late";
+        assert_eq!(csv_strings(data, 1), vec!["observacao", "dorme \"bastante\"", "late"]);
+        assert_eq!(csv_strings("gato;miau\r\ncachorro;au", 1), vec!["miau", "au"]);
+        assert_eq!(csv_strings("a\nb,c", 1), vec!["", "c"]);
+        assert!(csv_strings("a\nb", 1).is_empty());
+        assert!(extract_csv_column("\"incompleto", 0).is_none());
+        assert!(csv_strings("", 0).is_empty());
+    }
+
+    #[test]
+    fn csv_extrai_coluna_de_entrada_grande_sem_materializar_a_tabela() {
+        let mut data = String::with_capacity(3_000_000);
+        for row in 0..20_000 {
+            data.push_str(&format!("a{row},b{row},c{row},d{row},e{row},f{row},value{row},z{row}\n"));
+        }
+        let started = std::time::Instant::now();
+        let values = extract_csv_column(&data, 6).unwrap();
+        let elapsed = started.elapsed();
+        println!("CSV_SCALE rows=20000 columns=8 bytes={} elapsed_ms={:.3}", data.len(), elapsed.as_secs_f64() * 1000.0);
+        assert_eq!(values.len(), 20_000);
+        assert_eq!(values.first().unwrap().to_display_string(), "value0");
+        assert_eq!(values.last().unwrap().to_display_string(), "value19999");
     }
 
     #[test]

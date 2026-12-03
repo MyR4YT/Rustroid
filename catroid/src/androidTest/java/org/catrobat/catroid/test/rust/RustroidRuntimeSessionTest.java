@@ -10,6 +10,7 @@
 package org.catrobat.catroid.test.rust;
 
 import android.content.Context;
+import android.view.MotionEvent;
 
 import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.Texture;
@@ -28,6 +29,9 @@ import org.catrobat.catroid.stage.RustFramePacer;
 import org.catrobat.catroid.stage.RustPoseInterpolator;
 import org.catrobat.catroid.stage.RustSharedLookData;
 import org.catrobat.catroid.stage.RustUserDataSync;
+import org.catrobat.catroid.visualplacement.CoordinateInterface;
+import org.catrobat.catroid.visualplacement.VisualPlacementCoordinateConverter;
+import org.catrobat.catroid.visualplacement.VisualPlacementTouchListener;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.Test;
@@ -287,6 +291,152 @@ public class RustroidRuntimeSessionTest {
 			}
 		}
 		return false;
+	}
+
+	@Test
+	public void visualPlacementCoordinatesRoundTripWithCameraAndPan() {
+		VisualPlacementCoordinateConverter converter = new VisualPlacementCoordinateConverter(1000, 500, 2, 4);
+		assertEquals(500, converter.worldToScreenX(0), 0.0001);
+		assertEquals(250, converter.worldToScreenY(0), 0.0001);
+		converter.centerCameraOn(100, 50);
+		assertEquals(500, converter.worldToScreenX(100), 0.0001);
+		assertEquals(250, converter.worldToScreenY(50), 0.0001);
+		converter.panCameraByScreenDelta(20, 40);
+		assertEquals(20, converter.getCameraTranslationX() + 200, 0.0001);
+		assertEquals(40, converter.getCameraTranslationY() - 200, 0.0001);
+		assertEquals(10, converter.screenDeltaToWorldX(20), 0.0001);
+		assertEquals(-10, converter.screenDeltaToWorldY(40), 0.0001);
+		float worldX = converter.screenToWorldX(333);
+		float worldY = converter.screenToWorldY(222);
+		assertEquals(333, converter.worldToScreenX(worldX), 0.001);
+		assertEquals(222, converter.worldToScreenY(worldY), 0.001);
+	}
+
+	@Test
+	public void visualPlacementGesturesSeparateObjectDragAndCameraPan() {
+		VisualPlacementTouchListener listener = new VisualPlacementTouchListener();
+		GestureRecorder recorder = new GestureRecorder();
+		sendGesture(listener, recorder, gesture(MotionEvent.ACTION_DOWN, 0, 0, 0,
+				new int[] {0}, new float[] {10}, new float[] {20}));
+		sendGesture(listener, recorder, gesture(MotionEvent.ACTION_MOVE, 0, 0, 10,
+				new int[] {0}, new float[] {30}, new float[] {50}));
+		sendGesture(listener, recorder, gesture(MotionEvent.ACTION_UP, 0, 0, 20,
+				new int[] {0}, new float[] {30}, new float[] {50}));
+		assertEquals(20, recorder.dragX, 0.0001);
+		assertEquals(30, recorder.dragY, 0.0001);
+		assertEquals(0, recorder.placeCount);
+
+		listener = new VisualPlacementTouchListener();
+		recorder = new GestureRecorder();
+		sendGesture(listener, recorder, gesture(MotionEvent.ACTION_DOWN, 0, 0, 0,
+				new int[] {0}, new float[] {0}, new float[] {0}));
+		sendGesture(listener, recorder, gesture(MotionEvent.ACTION_POINTER_DOWN, 1, 0, 10,
+				new int[] {0, 1}, new float[] {0, 100}, new float[] {0, 100}));
+		sendGesture(listener, recorder, gesture(MotionEvent.ACTION_MOVE, 0, 0, 20,
+				new int[] {0, 1}, new float[] {20, 120}, new float[] {10, 110}));
+		sendGesture(listener, recorder, gesture(MotionEvent.ACTION_POINTER_UP, 1, 0, 30,
+				new int[] {0, 1}, new float[] {20, 120}, new float[] {10, 110}));
+		sendGesture(listener, recorder, gesture(MotionEvent.ACTION_MOVE, 0, 0, 40,
+				new int[] {0}, new float[] {30}, new float[] {40}));
+		sendGesture(listener, recorder, gesture(MotionEvent.ACTION_UP, 0, 0, 50,
+				new int[] {0}, new float[] {30}, new float[] {40}));
+		assertEquals(20, recorder.panX, 0.0001);
+		assertEquals(10, recorder.panY, 0.0001);
+		assertEquals(10, recorder.dragX, 0.0001);
+		assertEquals(30, recorder.dragY, 0.0001);
+		assertEquals(0, recorder.placeCount);
+	}
+
+	@Test
+	public void visualPlacementDoubleTapPlacesButDragDoesNotCountAsTap() {
+		VisualPlacementTouchListener listener = new VisualPlacementTouchListener();
+		GestureRecorder recorder = new GestureRecorder();
+		sendGesture(listener, recorder, gesture(MotionEvent.ACTION_DOWN, 0, 0, 0,
+				new int[] {0}, new float[] {50}, new float[] {60}));
+		sendGesture(listener, recorder, gesture(MotionEvent.ACTION_UP, 0, 0, 100,
+				new int[] {0}, new float[] {50}, new float[] {60}));
+		sendGesture(listener, recorder, gesture(MotionEvent.ACTION_DOWN, 0, 200, 200,
+				new int[] {0}, new float[] {50}, new float[] {60}));
+		sendGesture(listener, recorder, gesture(MotionEvent.ACTION_UP, 0, 200, 250,
+				new int[] {0}, new float[] {50}, new float[] {60}));
+		assertEquals(1, recorder.placeCount);
+		assertEquals(50, recorder.placeX, 0.0001);
+		assertEquals(60, recorder.placeY, 0.0001);
+
+		listener = new VisualPlacementTouchListener();
+		recorder = new GestureRecorder();
+		sendGesture(listener, recorder, gesture(MotionEvent.ACTION_DOWN, 0, 0, 0,
+				new int[] {0}, new float[] {50}, new float[] {60}));
+		sendGesture(listener, recorder, gesture(MotionEvent.ACTION_UP, 0, 0, 100,
+				new int[] {0}, new float[] {50}, new float[] {60}));
+		sendGesture(listener, recorder, gesture(MotionEvent.ACTION_DOWN, 0, 200, 200,
+				new int[] {0}, new float[] {50}, new float[] {60}));
+		sendGesture(listener, recorder, gesture(MotionEvent.ACTION_MOVE, 0, 200, 220,
+				new int[] {0}, new float[] {150}, new float[] {160}));
+		sendGesture(listener, recorder, gesture(MotionEvent.ACTION_UP, 0, 200, 240,
+				new int[] {0}, new float[] {150}, new float[] {160}));
+		sendGesture(listener, recorder, gesture(MotionEvent.ACTION_DOWN, 0, 250, 250,
+				new int[] {0}, new float[] {150}, new float[] {160}));
+		sendGesture(listener, recorder, gesture(MotionEvent.ACTION_UP, 0, 250, 260,
+				new int[] {0}, new float[] {150}, new float[] {160}));
+		assertEquals(0, recorder.placeCount);
+	}
+
+	private static MotionEvent gesture(int action, int actionIndex, long downTime, long eventTime,
+			int[] ids, float[] xs, float[] ys) {
+		MotionEvent.PointerProperties[] properties = new MotionEvent.PointerProperties[ids.length];
+		MotionEvent.PointerCoords[] coordinates = new MotionEvent.PointerCoords[ids.length];
+		for (int index = 0; index < ids.length; index++) {
+			properties[index] = new MotionEvent.PointerProperties();
+			properties[index].id = ids[index];
+			properties[index].toolType = MotionEvent.TOOL_TYPE_FINGER;
+			coordinates[index] = new MotionEvent.PointerCoords();
+			coordinates[index].x = xs[index];
+			coordinates[index].y = ys[index];
+			coordinates[index].pressure = 1;
+			coordinates[index].size = 1;
+		}
+		int maskedAction = action;
+		if (action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_POINTER_UP) {
+			maskedAction |= actionIndex << MotionEvent.ACTION_POINTER_INDEX_SHIFT;
+		}
+		return MotionEvent.obtain(downTime, eventTime, maskedAction, ids.length, properties, coordinates,
+				0, 0, 1, 1, 0, 0, 0, 0);
+	}
+
+	private static void sendGesture(VisualPlacementTouchListener listener, GestureRecorder recorder,
+			MotionEvent event) {
+		try {
+			assertTrue(listener.onTouch(null, event, recorder));
+		} finally {
+			event.recycle();
+		}
+	}
+
+	private static final class GestureRecorder implements CoordinateInterface {
+		float dragX;
+		float dragY;
+		float panX;
+		float panY;
+		float placeX;
+		float placeY;
+		int placeCount;
+
+		@Override public void setXCoordinate(float xCoordinate) { }
+		@Override public void setYCoordinate(float yCoordinate) { }
+		@Override public void dragObjectBy(float deltaX, float deltaY) {
+			dragX += deltaX;
+			dragY += deltaY;
+		}
+		@Override public void panCameraBy(float deltaX, float deltaY) {
+			panX += deltaX;
+			panY += deltaY;
+		}
+		@Override public void placeObjectAt(float screenX, float screenY) {
+			placeX = screenX;
+			placeY = screenY;
+			placeCount++;
+		}
 	}
 
 	private static File copyFixture(Context assetsContext, Context outputContext, String assetName)

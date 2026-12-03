@@ -102,8 +102,11 @@ public class VisualPlacementActivity extends BaseCastActivity implements View.On
 
 	private ProjectManager projectManager;
 	private FrameLayout frameLayout;
+	private FrameLayout sceneContainer;
 	private BitmapFactory.Options bitmapOptions;
 	private ImageView imageView;
+	private VisualPlacementCoordinateConverter coordinateConverter;
+	private boolean initialVisibilityChecked;
 
 	private float xCoord;
 	private float yCoord;
@@ -189,6 +192,7 @@ public class VisualPlacementActivity extends BaseCastActivity implements View.On
 		visualPlacementTouchListener = new VisualPlacementTouchListener();
 
 		frameLayout = findViewById(R.id.frame_container);
+		sceneContainer = findViewById(R.id.scene_container);
 
 		Resolution projectResolution = new Resolution(
 				currentProject.getXmlHeader().virtualScreenWidth,
@@ -212,6 +216,8 @@ public class VisualPlacementActivity extends BaseCastActivity implements View.On
 
 		layoutHeightRatio = (float) layoutResolution.getHeight() / (float) projectResolution.getHeight();
 		layoutWidthRatio = (float) layoutResolution.getWidth() / (float) projectResolution.getWidth();
+		coordinateConverter = new VisualPlacementCoordinateConverter(
+				layoutResolution.getWidth(), layoutResolution.getHeight(), layoutWidthRatio, layoutHeightRatio);
 
 		bitmapOptions = new BitmapFactory.Options();
 		bitmapOptions.inPreferredConfig = Bitmap.Config.ARGB_8888;
@@ -221,6 +227,18 @@ public class VisualPlacementActivity extends BaseCastActivity implements View.On
 
 		toolbar.bringToFront();
 		frameLayout.setOnTouchListener(this);
+		frameLayout.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop,
+				oldRight, oldBottom) -> {
+			if (right - left > 0 && bottom - top > 0) {
+				coordinateConverter.setViewportSize(right - left, bottom - top);
+				if (!initialVisibilityChecked) {
+					ensureObjectVisible();
+					initialVisibilityChecked = true;
+				} else {
+					updateViewPositions();
+				}
+			}
+		});
 	}
 
 	private void setBackground() {
@@ -232,14 +250,14 @@ public class VisualPlacementActivity extends BaseCastActivity implements View.On
 			Drawable backgroundDrawable = new BitmapDrawable(getResources(), scaledBackgroundBitmap);
 			backgroundDrawable.setColorFilter(Color.parseColor("#6F000000"), PorterDuff.Mode.SRC_ATOP);
 
-			frameLayout.setBackground(backgroundDrawable);
+			sceneContainer.setBackground(backgroundDrawable);
 		} catch (Exception e) {
-			frameLayout.setBackgroundColor(Color.WHITE);
+			sceneContainer.setBackgroundColor(Color.WHITE);
 		}
 	}
 
 	public void showMovableImageView() {
-		Bitmap visualPlacementBitmap;
+		Bitmap visualPlacementBitmap = null;
 		String objectLookPath;
 		Sprite currentSprite = projectManager.getCurrentSprite();
 
@@ -258,14 +276,17 @@ public class VisualPlacementActivity extends BaseCastActivity implements View.On
 			} else if (currentSprite.getLookList().size() != 0) {
 				objectLookPath = currentSprite.getLookList().get(0).getFile().getAbsolutePath();
 				visualPlacementBitmap = BitmapFactory.decodeFile(objectLookPath, bitmapOptions);
-			} else {
-				Drawable drawable = ContextCompat.getDrawable(getApplicationContext(), R.drawable.pc_toolbar_icon);
-
-				visualPlacementBitmap = Bitmap.createBitmap(drawable.getIntrinsicWidth(), drawable.getIntrinsicHeight(), Bitmap.Config.ARGB_8888);
-				Canvas canvas = new Canvas(visualPlacementBitmap);
-				drawable.setBounds(0, 0, canvas.getWidth(), canvas.getHeight());
-				drawable.draw(canvas);
 			}
+		}
+		if (visualPlacementBitmap == null) {
+			Drawable drawable = ContextCompat.getDrawable(getApplicationContext(), R.drawable.pc_toolbar_icon);
+			if (drawable == null) {
+				throw new IllegalStateException("No visual available for visual placement");
+			}
+			visualPlacementBitmap = Bitmap.createBitmap(drawable.getIntrinsicWidth(), drawable.getIntrinsicHeight(), Bitmap.Config.ARGB_8888);
+			Canvas canvas = new Canvas(visualPlacementBitmap);
+			drawable.setBounds(0, 0, canvas.getWidth(), canvas.getHeight());
+			drawable.draw(canvas);
 		}
 
 		Matrix matrix = new Matrix();
@@ -295,15 +316,9 @@ public class VisualPlacementActivity extends BaseCastActivity implements View.On
 		imageView.setImageBitmap(scaledBitmap);
 		imageView.setScaleType(ImageView.ScaleType.CENTER);
 
-		if (isText) {
-			imageView.setTranslationX(translateX + xOffsetText);
-			imageView.setTranslationY(-translateY + yOffsetText);
-		} else {
-			imageView.setTranslationX(translateX);
-			imageView.setTranslationY(-translateY);
-		}
-		xCoord = translateX * layoutWidthRatio;
-		yCoord = translateY * layoutHeightRatio;
+		xCoord = translateX;
+		yCoord = translateY;
+		updateViewPositions();
 
 		if (scaleX > 0.01) {
 			imageView.setScaleX(scaleX);
@@ -312,7 +327,8 @@ public class VisualPlacementActivity extends BaseCastActivity implements View.On
 		if (scaleY > 0.01) {
 			imageView.setScaleY(scaleY);
 		}
-		frameLayout.addView(imageView);
+		sceneContainer.addView(imageView, new FrameLayout.LayoutParams(
+				ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 	}
 
 	private Bitmap convertTextToBitmap() {
@@ -371,8 +387,8 @@ public class VisualPlacementActivity extends BaseCastActivity implements View.On
 
 	@Override
 	public void onBackPressed() {
-		int xCoordinate = Math.round(xCoord / layoutWidthRatio);
-		int yCoordinate = Math.round(yCoord / layoutHeightRatio);
+		int xCoordinate = Math.round(xCoord);
+		int yCoordinate = Math.round(yCoord);
 
 		if (translateX != xCoordinate || translateY != yCoordinate) {
 			showSaveChangesDialog(this);
@@ -398,8 +414,8 @@ public class VisualPlacementActivity extends BaseCastActivity implements View.On
 		Intent returnIntent = new Intent();
 		Bundle extras = new Bundle();
 		extras.putInt(EXTRA_BRICK_HASH, getIntent().getIntExtra(EXTRA_BRICK_HASH, -1));
-		int xCoordinate = Math.round(xCoord / layoutWidthRatio);
-		int yCoordinate = Math.round(yCoord / layoutHeightRatio);
+		int xCoordinate = Math.round(xCoord);
+		int yCoordinate = Math.round(yCoord);
 
 		extras.putInt(X_COORDINATE_BUNDLE_ARGUMENT, xCoordinate);
 		extras.putInt(Y_COORDINATE_BUNDLE_ARGUMENT, yCoordinate);
@@ -423,7 +439,7 @@ public class VisualPlacementActivity extends BaseCastActivity implements View.On
 	@Override
 	public void setXCoordinate(float xCoordinate) {
 		if (isText) {
-			xCoord = xCoordinate - xOffsetText;
+			xCoord = xCoordinate - xOffsetText / layoutWidthRatio;
 		} else {
 			xCoord = xCoordinate;
 		}
@@ -432,9 +448,44 @@ public class VisualPlacementActivity extends BaseCastActivity implements View.On
 	@Override
 	public void setYCoordinate(float yCoordinate) {
 		if (isText) {
-			yCoord = yCoordinate + yOffsetText;
+			yCoord = yCoordinate + yOffsetText / layoutHeightRatio;
 		} else {
 			yCoord = yCoordinate;
 		}
+	}
+
+	private void ensureObjectVisible() {
+		coordinateConverter.centerCameraOn(xCoord, yCoord);
+		updateViewPositions();
+	}
+
+	private void updateViewPositions() {
+		if (imageView == null || sceneContainer == null || coordinateConverter == null) {
+			return;
+		}
+		imageView.setTranslationX(xCoord * layoutWidthRatio + (isText ? xOffsetText : 0f));
+		imageView.setTranslationY(-yCoord * layoutHeightRatio + (isText ? yOffsetText : 0f));
+		sceneContainer.setTranslationX(coordinateConverter.getCameraTranslationX());
+		sceneContainer.setTranslationY(coordinateConverter.getCameraTranslationY());
+	}
+
+	@Override
+	public void dragObjectBy(float deltaX, float deltaY) {
+		xCoord += coordinateConverter.screenDeltaToWorldX(deltaX);
+		yCoord += coordinateConverter.screenDeltaToWorldY(deltaY);
+		updateViewPositions();
+	}
+
+	@Override
+	public void panCameraBy(float deltaX, float deltaY) {
+		coordinateConverter.panCameraByScreenDelta(deltaX, deltaY);
+		updateViewPositions();
+	}
+
+	@Override
+	public void placeObjectAt(float screenX, float screenY) {
+		setXCoordinate(coordinateConverter.screenToWorldX(screenX));
+		setYCoordinate(coordinateConverter.screenToWorldY(screenY));
+		updateViewPositions();
 	}
 }
