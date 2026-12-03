@@ -56,6 +56,7 @@ import org.catrobat.catroid.ui.BottomBar.showBottomBar
 import org.catrobat.catroid.ui.controller.BackpackListManager
 import org.catrobat.catroid.ui.controller.ActorsAndObjectsManager
 import org.catrobat.catroid.ui.dialogs.LegoSensorConfigInfoDialog
+import org.catrobat.catroid.ui.fragment.AddUserDefinedBrickFragment
 import org.catrobat.catroid.ui.fragment.ProjectOptionsFragment
 import org.catrobat.catroid.ui.recyclerview.backpack.ActorAndObjectActivity
 import org.catrobat.catroid.ui.recyclerview.backpack.BackpackActivity
@@ -157,6 +158,7 @@ class ProjectActivity : BaseCastActivity() {
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
             R.id.new_scene -> handleAddSceneButton()
+            R.id.create_project_block -> openProjectDefinedBrickEditor()
             R.id.project_options -> supportFragmentManager.beginTransaction().replace(
                 R.id.fragment_container, ProjectOptionsFragment(), ProjectOptionsFragment.TAG
             ).addToBackStack(ProjectOptionsFragment.TAG).commit()
@@ -164,6 +166,18 @@ class ProjectActivity : BaseCastActivity() {
             else -> return super.onOptionsItemSelected(item)
         }
         return true
+    }
+
+    private fun openProjectDefinedBrickEditor() {
+        val scene = projectManager.currentlyEditedScene ?: projectManager.currentProject.defaultScene
+        val owner = scene.spriteList.firstOrNull { it != scene.backgroundSprite }
+            ?: scene.spriteList.firstOrNull() ?: return
+        projectManager.setCurrentSceneAndSprite(scene.name, owner.name)
+        val fragment = AddUserDefinedBrickFragment.newProjectDefinedInstance()
+        supportFragmentManager.beginTransaction()
+            .replace(R.id.fragment_container, fragment, AddUserDefinedBrickFragment.TAG)
+            .addToBackStack(AddUserDefinedBrickFragment.TAG)
+            .commit()
     }
 
     override fun onPause() {

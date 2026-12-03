@@ -576,43 +576,11 @@ pub fn parse_project(xml: &str) -> Result<Project, ProjectError> {
                         sprite_lists,
                     );
                 }
-                let mut scripts = Vec::new();
-                if let Some(script_list) = definition.child("scriptList") {
-                    for script_node in script_list.children_named("script") {
-                        let mut bricks = Vec::new();
-                        if let Some(brick_list) = script_node.child("brickList") {
-                            for brick_node in &brick_list.children {
-                                let mut ancestors = base_ancestors.clone();
-                                ancestors.extend([script_list, script_node, brick_list, brick_node]);
-                                bricks.extend(parse_modern_brick(brick_node, &ancestors, &globals)?);
-                            }
-                        }
-                        scripts.push(Script {
-                            kind: script_node.attribute("type").unwrap_or_default().to_owned(),
-                            commented_out: script_node
-                                .child_text("commentedOut")
-                                .is_some_and(|value| value.trim() == "true"),
-                            bricks,
-                            condition: parse_script_condition(script_node),
-                            broadcast_message: script_node
-                                .child_text("receivedMessage")
-                                .map(str::to_owned),
-                            bounce_target: script_node
-                                .child_text("spriteToBounceOffName")
-                                .map(str::to_owned)
-                                .filter(|target| !target.is_empty()),
-                            user_defined_brick_id: script_node
-                                .child_text("userDefinedBrickID")
-                                .map(|value| value.trim().to_owned())
-                                .filter(|value| !value.is_empty()),
-                            user_defined_inputs: parse_user_defined_script_inputs(script_node),
-                            user_defined_screen_refresh: script_node
-                                .child_text("screenRefresh")
-                                .map(|value| !value.trim().eq_ignore_ascii_case("false"))
-                                .unwrap_or(true),
-                        });
-                    }
-                }
+                let scripts = parse_modern_script_list(
+                    definition.child("scriptList"),
+                    &base_ancestors,
+                    &globals,
+                )?;
                 sprites.push(Sprite {
                     name: sprite_name,
                     looks: parse_look_list(definition),
@@ -625,6 +593,26 @@ pub fn parse_project(xml: &str) -> Result<Project, ProjectError> {
             name: scene_name,
             sprites,
         });
+    }
+
+    let project_defined_scripts = parse_modern_script_list(
+        root.child("projectDefinedScripts"),
+        &[&root],
+        &globals,
+    )?;
+    for scene in &mut parsed_scenes {
+        for sprite in &mut scene.sprites {
+            for global_script in &project_defined_scripts {
+                let already_present = sprite.scripts.iter().any(|script| {
+                    script.kind == "UserDefinedScript"
+                        && script.user_defined_brick_id.as_deref()
+                            == global_script.user_defined_brick_id.as_deref()
+                });
+                if !already_present {
+                    sprite.scripts.push(global_script.clone());
+                }
+            }
+        }
     }
 
     Ok(Project {
@@ -643,6 +631,62 @@ pub fn parse_project(xml: &str) -> Result<Project, ProjectError> {
         source_path: None,
         visual_collision_cache: Default::default(),
     })
+}
+
+fn parse_modern_script_list(
+    script_list: Option<&XmlNode>,
+    base_ancestors: &[&XmlNode],
+    globals: &GlobalDefinitions,
+) -> Result<Vec<Script>, ProjectError> {
+    let Some(script_list) = script_list else {
+        return Ok(Vec::new());
+    };
+    let mut scripts = Vec::new();
+    for script_node in script_list.children_named("script") {
+        let mut bricks = Vec::new();
+        if let Some(brick_list) = script_node.child("brickList") {
+            for brick_node in &brick_list.children {
+                let mut ancestors = base_ancestors.to_vec();
+                ancestors.extend([script_list, script_node, brick_list, brick_node]);
+                bricks.extend(parse_modern_brick(brick_node, &ancestors, globals)?);
+            }
+        }
+        scripts.push(Script {
+            kind: normalize_project_defined_type(
+                script_node.attribute("type").unwrap_or_default().to_owned(),
+            ),
+            commented_out: script_node
+                .child_text("commentedOut")
+                .is_some_and(|value| value.trim() == "true"),
+            bricks,
+            condition: parse_script_condition(script_node),
+            broadcast_message: script_node
+                .child_text("receivedMessage")
+                .map(str::to_owned),
+            bounce_target: script_node
+                .child_text("spriteToBounceOffName")
+                .map(str::to_owned)
+                .filter(|target| !target.is_empty()),
+            user_defined_brick_id: script_node
+                .child_text("userDefinedBrickID")
+                .map(|value| value.trim().to_owned())
+                .filter(|value| !value.is_empty()),
+            user_defined_inputs: parse_user_defined_script_inputs(script_node),
+            user_defined_screen_refresh: script_node
+                .child_text("screenRefresh")
+                .map(|value| !value.trim().eq_ignore_ascii_case("false"))
+                .unwrap_or(true),
+        });
+    }
+    Ok(scripts)
+}
+
+fn normalize_project_defined_type(kind: String) -> String {
+    match kind.as_str() {
+        "ProjectDefinedScript" => "UserDefinedScript".to_owned(),
+        "ProjectDefinedBrick" => "UserDefinedBrick".to_owned(),
+        _ => kind,
+    }
 }
 
 fn parse_legacy_project(
@@ -896,6 +940,7 @@ fn parse_brick(
         .attribute("type")
         .map(str::to_owned)
         .unwrap_or_else(|| normalize_legacy_type(&node.name));
+    let kind = normalize_project_defined_type(kind);
     let mut formulas = BTreeMap::new();
     if let Some(formula_list) = node.child("formulaList") {
         for formula_node in formula_list.children_named("formula") {
@@ -1695,5 +1740,22 @@ mod tests {
         assert_eq!(scripts[1].user_defined_brick_id.as_deref(), Some("custom-id"));
         assert_eq!(scripts[1].user_defined_inputs, vec!["first", "second"]);
         assert!(!scripts[1].user_defined_screen_refresh);
+    }
+
+    #[test]
+    fn project_defined_script_eh_compartilhado_por_todos_os_sprites() {
+        let xml = r#"<program><header><programName>global</programName><catrobatLanguageVersion>1.14</catrobatLanguageVersion><screenWidth>480</screenWidth><screenHeight>800</screenHeight></header><scenes><scene><name>Scene</name><objectList><object name="one"><scriptList><script type="StartScript"><brickList><brick type="ProjectDefinedBrick"><userDefinedBrickID>global-id</userDefinedBrickID></brick></brickList></script></scriptList></object><object name="two"/></objectList></scene></scenes><projectDefinedScripts><script type="ProjectDefinedScript"><brickList><brick type="NoteBrick"/></brickList><userDefinedBrickID>global-id</userDefinedBrickID><ownerSpriteName>one</ownerSpriteName><screenRefresh>false</screenRefresh></script></projectDefinedScripts></program>"#;
+        let project = parse_project(xml).unwrap();
+        assert_eq!(project.scenes[0].sprites.len(), 2);
+        for sprite in &project.scenes[0].sprites {
+            let globals: Vec<_> = sprite.scripts.iter().filter(|script| {
+                script.kind == "UserDefinedScript"
+                    && script.user_defined_brick_id.as_deref() == Some("global-id")
+            }).collect();
+            assert_eq!(globals.len(), 1, "{}: {:?}", sprite.name, sprite.scripts);
+            assert_eq!(globals[0].bricks.len(), 1);
+            assert!(!globals[0].user_defined_screen_refresh);
+        }
+        assert_eq!(project.scenes[0].sprites[0].scripts[0].bricks[0].kind, "UserDefinedBrick");
     }
 }

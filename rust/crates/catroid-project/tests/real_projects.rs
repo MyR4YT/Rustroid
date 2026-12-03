@@ -474,6 +474,28 @@ fn user_defined_brick_real_recebe_inputs_e_soma_todas_as_chamadas() {
 }
 
 #[test]
+fn project_defined_brick_real_compartilha_corpo_entre_dois_sprites() {
+    let project = load_catrobat(fixture("testProjectDefinedBrick.catrobat"))
+        .expect("carregar fixture de bloco global");
+    assert_eq!(project.scenes[0].sprites.len(), 2);
+    for sprite in &project.scenes[0].sprites {
+        assert!(sprite.scripts.iter().any(|script| {
+            script.kind == "UserDefinedScript"
+                && script.user_defined_brick_id.as_deref()
+                    == Some("9b79bf28-f063-417f-84b9-b8bb0f3b9b50")
+        }), "{} não recebeu o corpo global", sprite.name);
+    }
+    let report = StepRunner::seeded(42).run(&project, None, 100_000, 1_000);
+    assert!(report.succeeded(), "{report:#?}");
+    assert!(report.finished, "{report:#?}");
+    assert_eq!(report.assertions.len(), 1, "{report:#?}");
+    assert!(report.assertions[0].passed, "{report:#?}");
+    assert_eq!(report.global_variables.get("counter"), Some(&Value::from(12.0)));
+    assert!(report.errors.is_empty(), "{:#?}", report.errors);
+    assert!(report.unsupported_bricks.is_empty(), "{:#?}", report.unsupported_bricks);
+}
+
+#[test]
 fn user_defined_brick_real_recursao_passa() {
     let project = load_catrobat(fixture("testUserDefinedBrick.catrobat"))
         .expect("carregar fixture recursivo de Meus Blocos");

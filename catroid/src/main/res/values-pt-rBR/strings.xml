@@ -1954,6 +1954,9 @@
     <string formatted="false" name="got_it">Entendido</string>
     <string formatted="false" name="preference_description_hints">Ativar para mostrar dicas</string>
     <string formatted="false" name="preference_title_enable_hints">Mostrar dicas</string>
+    <string name="create_project_block">Criar bloco</string>
+    <string name="preference_title_legacy_visual_placement">Colocar Visualmente Legado</string>
+    <string name="preference_description_legacy_visual_placement">Usa o editor original, sem overflow, movimento de câmera, toque duplo ou zoom por pinça</string>
     <string formatted="false" name="hint_category">Todos os blocos são classificados em categorias. Escolha a categoria que você está procurando.</string>
     <string formatted="false" name="hint_bricks">Para adicionar um bloco ao seu script, toque no bloco que você deseja usar.</string>
     <string formatted="false" name="hint_scripts">O script define o comportamento do seu ator ou objeto. Para adicionar blocos ao script, toque no símbolo \"+\".</string>

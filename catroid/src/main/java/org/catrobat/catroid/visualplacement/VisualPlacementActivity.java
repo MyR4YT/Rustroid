@@ -37,6 +37,7 @@ import android.graphics.PorterDuff;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
+import android.preference.PreferenceManager;
 import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.Menu;
@@ -55,6 +56,7 @@ import org.catrobat.catroid.common.ScreenValues;
 import org.catrobat.catroid.content.Project;
 import org.catrobat.catroid.content.Sprite;
 import org.catrobat.catroid.ui.BaseCastActivity;
+import org.catrobat.catroid.visualplacement.legacy.LegacyVisualPlacementActivity;
 import org.catrobat.catroid.utils.ProjectManagerExtensionsKt;
 import org.catrobat.catroid.utils.Resolution;
 import org.catrobat.catroid.utils.ToastUtil;
@@ -95,6 +97,13 @@ public class VisualPlacementActivity extends BaseCastActivity implements View.On
 		DialogInterface.OnClickListener, CoordinateInterface {
 
 	public static final String TAG = VisualPlacementActivity.class.getSimpleName();
+	public static final String LEGACY_VISUAL_PLACEMENT_SETTING = "setting_legacy_visual_placement";
+
+	public static Class<?> getActivityClass(Context context) {
+		return PreferenceManager.getDefaultSharedPreferences(context)
+				.getBoolean(LEGACY_VISUAL_PLACEMENT_SETTING, false)
+				? LegacyVisualPlacementActivity.class : VisualPlacementActivity.class;
+	}
 
 	public static final String X_COORDINATE_BUNDLE_ARGUMENT = "xCoordinate";
 	public static final String Y_COORDINATE_BUNDLE_ARGUMENT = "yCoordinate";
@@ -193,6 +202,10 @@ public class VisualPlacementActivity extends BaseCastActivity implements View.On
 
 		frameLayout = findViewById(R.id.frame_container);
 		sceneContainer = findViewById(R.id.scene_container);
+		LinearLayout rootLayout = findViewById(R.id.visual_placement_root);
+		rootLayout.setClipChildren(false);
+		frameLayout.setClipChildren(false);
+		sceneContainer.setClipChildren(false);
 
 		Resolution projectResolution = new Resolution(
 				currentProject.getXmlHeader().virtualScreenWidth,
@@ -226,7 +239,7 @@ public class VisualPlacementActivity extends BaseCastActivity implements View.On
 		showMovableImageView();
 
 		toolbar.bringToFront();
-		frameLayout.setOnTouchListener(this);
+		rootLayout.setOnTouchListener(this);
 		frameLayout.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop,
 				oldRight, oldBottom) -> {
 			if (right - left > 0 && bottom - top > 0) {
@@ -375,7 +388,14 @@ public class VisualPlacementActivity extends BaseCastActivity implements View.On
 
 	@Override
 	public boolean onTouch(View view, MotionEvent event) {
-		return visualPlacementTouchListener.onTouch(imageView, event, this);
+		float offsetX = frameLayout.getLeft();
+		float offsetY = frameLayout.getTop();
+		event.offsetLocation(-offsetX, -offsetY);
+		try {
+			return visualPlacementTouchListener.onTouch(imageView, event, this);
+		} finally {
+			event.offsetLocation(offsetX, offsetY);
+		}
 	}
 
 	@Override
@@ -467,6 +487,10 @@ public class VisualPlacementActivity extends BaseCastActivity implements View.On
 		imageView.setTranslationY(-yCoord * layoutHeightRatio + (isText ? yOffsetText : 0f));
 		sceneContainer.setTranslationX(coordinateConverter.getCameraTranslationX());
 		sceneContainer.setTranslationY(coordinateConverter.getCameraTranslationY());
+		sceneContainer.setPivotX(sceneContainer.getWidth() / 2f);
+		sceneContainer.setPivotY(sceneContainer.getHeight() / 2f);
+		sceneContainer.setScaleX(coordinateConverter.getZoomFactor());
+		sceneContainer.setScaleY(coordinateConverter.getZoomFactor());
 	}
 
 	@Override
@@ -486,6 +510,12 @@ public class VisualPlacementActivity extends BaseCastActivity implements View.On
 	public void placeObjectAt(float screenX, float screenY) {
 		setXCoordinate(coordinateConverter.screenToWorldX(screenX));
 		setYCoordinate(coordinateConverter.screenToWorldY(screenY));
+		updateViewPositions();
+	}
+
+	@Override
+	public void zoomCameraBy(float factor, float focusX, float focusY) {
+		coordinateConverter.zoomCameraByScreenFactor(factor, focusX, focusY);
 		updateViewPositions();
 	}
 }

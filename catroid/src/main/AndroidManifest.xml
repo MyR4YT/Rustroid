@@ -244,6 +244,8 @@
 
         <activity
             android:name=".visualplacement.VisualPlacementActivity"/>
+        <activity
+            android:name=".visualplacement.legacy.LegacyVisualPlacementActivity"/>
 
         <activity
             android:name=".pocketmusic.PocketMusicActivity"

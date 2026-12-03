@@ -100,7 +100,7 @@ public abstract class VisualPlacementBrick extends FormulaBrick {
 	public Intent generateIntentForVisualPlacement(BrickField brickFieldX, BrickField brickFieldY) {
 		Formula formulax = getFormulaWithBrickField(brickFieldX);
 		Formula formulay = getFormulaWithBrickField(brickFieldY);
-		Intent intent = new Intent(view.getContext(), VisualPlacementActivity.class);
+		Intent intent = new Intent(view.getContext(), VisualPlacementActivity.getActivityClass(view.getContext()));
 		intent.putExtra(EXTRA_BRICK_HASH, hashCode());
 		int xValue;
 		int yValue;

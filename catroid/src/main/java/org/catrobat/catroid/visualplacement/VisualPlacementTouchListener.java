@@ -40,6 +40,7 @@ public class VisualPlacementTouchListener {
 	private float downY;
 	private float previousX;
 	private float previousY;
+	private float previousPointerDistance;
 	private boolean doubleTapArmed;
 	private boolean multiTouchGesture;
 	private long lastTapTime = NO_TAP;
@@ -99,6 +100,7 @@ public class VisualPlacementTouchListener {
 		doubleTapArmed = false;
 		lastTapTime = NO_TAP;
 		updatePreviousCentroid(event);
+		previousPointerDistance = pointerDistance(event);
 	}
 
 	private void handleMove(MotionEvent event, CoordinateInterface coordinateInterface) {
@@ -110,9 +112,14 @@ public class VisualPlacementTouchListener {
 			}
 			float currentX = (event.getX(primaryIndex) + event.getX(secondaryIndex)) / 2f;
 			float currentY = (event.getY(primaryIndex) + event.getY(secondaryIndex)) / 2f;
+			float currentDistance = pointerDistance(event);
+			if (previousPointerDistance > 0f && currentDistance > 0f) {
+				coordinateInterface.zoomCameraBy(currentDistance / previousPointerDistance, previousX, previousY);
+			}
 			panCameraBy(currentX - previousX, currentY - previousY, coordinateInterface);
 			previousX = currentX;
 			previousY = currentY;
+			previousPointerDistance = currentDistance;
 			return;
 		}
 		int primaryIndex = event.findPointerIndex(primaryPointerId);
@@ -213,6 +220,17 @@ public class VisualPlacementTouchListener {
 		secondaryPointerId = INVALID_POINTER_ID;
 		doubleTapArmed = false;
 		multiTouchGesture = false;
+	}
+
+	private float pointerDistance(MotionEvent event) {
+		int primaryIndex = event.findPointerIndex(primaryPointerId);
+		int secondaryIndex = event.findPointerIndex(secondaryPointerId);
+		if (primaryIndex < 0 || secondaryIndex < 0) {
+			return 0f;
+		}
+		float deltaX = event.getX(primaryIndex) - event.getX(secondaryIndex);
+		float deltaY = event.getY(primaryIndex) - event.getY(secondaryIndex);
+		return (float) Math.sqrt(deltaX * deltaX + deltaY * deltaY);
 	}
 
 	private static float distanceSquared(float deltaX, float deltaY) {

@@ -58,6 +58,11 @@
         app:showAsAction="never"
         android:icon="@drawable/ic_placeholder"/>
     <item
+        android:id="@+id/create_project_block"
+        android:title="@string/create_project_block"
+        app:showAsAction="never"
+        android:icon="@drawable/ic_placeholder"/>
+    <item
         android:id="@+id/new_scene"
         android:title="@string/new_scene"
         app:showAsAction="never"

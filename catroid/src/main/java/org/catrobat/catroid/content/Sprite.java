@@ -183,7 +183,8 @@ public class Sprite implements Nameable, Serializable {
 				return (UserDefinedBrick) brick;
 			}
 		}
-		return null;
+		Project project = ProjectManager.getInstance().getCurrentProject();
+		return project != null ? project.getProjectDefinedBrick(userDefinedBrickID) : null;
 	}
 
 	public boolean containsUserDefinedBrickWithSameUserData(UserDefinedBrick userDefinedBrick) {
@@ -437,7 +438,15 @@ public class Sprite implements Nameable, Serializable {
 	public void initializeEventThreads(@EventId.EventType int startType) {
 		idToEventThreadMap.clear();
 		for (Script script : scriptList) {
-			createThreadAndAddToEventMap(script);
+			if (!(script instanceof ProjectDefinedScript)) {
+				createThreadAndAddToEventMap(script);
+			}
+		}
+		Project project = ProjectManager.getInstance().getCurrentProject();
+		if (project != null) {
+			for (ProjectDefinedScript script : project.getProjectDefinedScriptList()) {
+				createThreadAndAddToEventMap(script);
+			}
 		}
 		look.fire(new EventWrapper(new EventId(startType), false));
 	}
@@ -490,7 +499,7 @@ public class Sprite implements Nameable, Serializable {
 
 	public ScriptSequenceAction createSequenceAction(Script script) {
 		ScriptSequenceAction sequence = (ScriptSequenceAction) ActionFactory.createScriptSequenceAction(script);
-		if (!script.getClass().equals(UserDefinedScript.class)) {
+		if (!(script instanceof UserDefinedScript)) {
 			script.run(this, sequence);
 		}
 		return sequence;
@@ -859,7 +868,8 @@ public class Sprite implements Nameable, Serializable {
 				return (UserDefinedScript) script;
 			}
 		}
-		return null;
+		Project project = ProjectManager.getInstance().getCurrentProject();
+		return project != null ? project.getProjectDefinedScript(userDefinedBrickId) : null;
 	}
 
 	public void setGliding(boolean gliding) {

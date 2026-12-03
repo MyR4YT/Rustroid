@@ -10,6 +10,8 @@
 package org.catrobat.catroid.test.rust;
 
 import android.content.Context;
+import android.content.SharedPreferences;
+import android.preference.PreferenceManager;
 import android.view.MotionEvent;
 
 import com.badlogic.gdx.graphics.Pixmap;
@@ -17,7 +19,10 @@ import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
 
 import org.catrobat.catroid.common.LookData;
+import org.catrobat.catroid.content.bricks.NoteBrick;
+import org.catrobat.catroid.content.bricks.ProjectDefinedBrick;
 import org.catrobat.catroid.content.Project;
+import org.catrobat.catroid.content.ProjectDefinedScript;
 import org.catrobat.catroid.content.Scene;
 import org.catrobat.catroid.content.Sprite;
 import org.catrobat.catroid.formulaeditor.UserList;
@@ -30,7 +35,9 @@ import org.catrobat.catroid.stage.RustPoseInterpolator;
 import org.catrobat.catroid.stage.RustSharedLookData;
 import org.catrobat.catroid.stage.RustUserDataSync;
 import org.catrobat.catroid.visualplacement.CoordinateInterface;
+import org.catrobat.catroid.visualplacement.VisualPlacementActivity;
 import org.catrobat.catroid.visualplacement.VisualPlacementCoordinateConverter;
+import org.catrobat.catroid.visualplacement.legacy.LegacyVisualPlacementActivity;
 import org.catrobat.catroid.visualplacement.VisualPlacementTouchListener;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -229,6 +236,42 @@ public class RustroidRuntimeSessionTest {
 	}
 
 	@Test
+	public void projectDefinedBricksRoundTripWithoutDuplicatingTheBody() {
+		Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+		Project project = new Project(context, "Project blocks");
+		Sprite owner = new Sprite("Owner");
+		Sprite caller = new Sprite("Caller");
+		project.getDefaultScene().addSprite(owner);
+		project.getDefaultScene().addSprite(caller);
+		ProjectDefinedBrick brick = new ProjectDefinedBrick();
+		brick.addLabel("shared");
+		project.addProjectDefinedBrick(brick);
+		ProjectDefinedScript script = new ProjectDefinedScript(brick.getUserDefinedBrickID(), owner.getName());
+		script.addBrick(new NoteBrick("body"));
+		project.addProjectDefinedScript(script);
+		assertTrue(owner.getScriptList().contains(script));
+		assertFalse(caller.getScriptList().contains(script));
+
+		XstreamSerializer serializer = XstreamSerializer.getInstance();
+		String xml = serializer.getXmlAsStringFromProject(project);
+		String scriptType = "type=\"ProjectDefinedScript\"";
+		int first = xml.indexOf(scriptType);
+		assertTrue(xml, first >= 0);
+		assertEquals(xml, -1, xml.indexOf(scriptType, first + scriptType.length()));
+		assertTrue(xml.contains("type=\"ProjectDefinedBrick\""));
+		assertTrue(owner.getScriptList().contains(script));
+
+		Project restored = (Project) serializer.getXstream().fromXML(xml);
+		restored.attachProjectDefinedScripts();
+		ProjectDefinedScript restoredScript = restored.getProjectDefinedScript(brick.getUserDefinedBrickID());
+		assertNotNull(restoredScript);
+		assertNotNull(restored.getProjectDefinedBrick(brick.getUserDefinedBrickID()));
+		assertTrue(restored.getDefaultScene().getSpriteList().get(1).getScriptList().contains(restoredScript));
+		assertFalse(restored.getDefaultScene().getSpriteList().get(2).getScriptList().contains(restoredScript));
+		assertEquals(1, restoredScript.getBrickList().size());
+	}
+
+	@Test
 	public void editorSyncCopiesGlobalAndLocalValues() throws Exception {
 		Project project = new Project();
 		project.setName("Editor sync");
@@ -310,6 +353,36 @@ public class RustroidRuntimeSessionTest {
 		float worldY = converter.screenToWorldY(222);
 		assertEquals(333, converter.worldToScreenX(worldX), 0.001);
 		assertEquals(222, converter.worldToScreenY(worldY), 0.001);
+		converter.zoomCameraByScreenFactor(2, 333, 222);
+		assertEquals(2, converter.getZoomFactor(), 0.0001);
+		assertEquals(333, converter.worldToScreenX(worldX), 0.001);
+		assertEquals(222, converter.worldToScreenY(worldY), 0.001);
+	}
+
+	@Test
+	public void visualPlacementSceneCoordinatesDoNotApplyZoomTwice() {
+		VisualPlacementCoordinateConverter converter = new VisualPlacementCoordinateConverter(1000, 500, 2, 4);
+		converter.zoomCameraByScreenFactor(2, 500, 250);
+		assertEquals(520, converter.worldToSceneX(10), 0.0001);
+		assertEquals(540, converter.worldToScreenX(10), 0.0001);
+		assertEquals(210, converter.worldToSceneY(10), 0.0001);
+		assertEquals(170, converter.worldToScreenY(10), 0.0001);
+	}
+
+	@Test
+	public void legacyVisualPlacementPreferenceSelectsLegacyActivity() {
+		Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+		SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
+		String key = VisualPlacementActivity.LEGACY_VISUAL_PLACEMENT_SETTING;
+		boolean previousValue = preferences.getBoolean(key, false);
+		try {
+			assertTrue(preferences.edit().putBoolean(key, false).commit());
+			assertEquals(VisualPlacementActivity.class, VisualPlacementActivity.getActivityClass(context));
+			assertTrue(preferences.edit().putBoolean(key, true).commit());
+			assertEquals(LegacyVisualPlacementActivity.class, VisualPlacementActivity.getActivityClass(context));
+		} finally {
+			preferences.edit().putBoolean(key, previousValue).apply();
+		}
 	}
 
 	@Test
@@ -345,6 +418,27 @@ public class RustroidRuntimeSessionTest {
 		assertEquals(10, recorder.dragX, 0.0001);
 		assertEquals(30, recorder.dragY, 0.0001);
 		assertEquals(0, recorder.placeCount);
+	}
+
+	@Test
+	public void visualPlacementPinchZoomUsesBothPointers() {
+		VisualPlacementTouchListener listener = new VisualPlacementTouchListener();
+		GestureRecorder recorder = new GestureRecorder();
+		sendGesture(listener, recorder, gesture(MotionEvent.ACTION_DOWN, 0, 0, 0,
+				new int[] {0}, new float[] {100}, new float[] {100}));
+		sendGesture(listener, recorder, gesture(MotionEvent.ACTION_POINTER_DOWN, 1, 0, 10,
+				new int[] {0, 1}, new float[] {100, 200}, new float[] {100, 100}));
+		sendGesture(listener, recorder, gesture(MotionEvent.ACTION_MOVE, 0, 0, 20,
+				new int[] {0, 1}, new float[] {100, 300}, new float[] {100, 100}));
+		sendGesture(listener, recorder, gesture(MotionEvent.ACTION_POINTER_UP, 1, 0, 30,
+				new int[] {0, 1}, new float[] {100, 300}, new float[] {100, 100}));
+		sendGesture(listener, recorder, gesture(MotionEvent.ACTION_UP, 0, 0, 40,
+				new int[] {0}, new float[] {100}, new float[] {100}));
+		assertEquals(2, recorder.zoomFactor, 0.0001);
+		assertEquals(150, recorder.zoomFocusX, 0.0001);
+		assertEquals(100, recorder.zoomFocusY, 0.0001);
+		assertEquals(50, recorder.panX, 0.0001);
+		assertEquals(0, recorder.panY, 0.0001);
 	}
 
 	@Test
@@ -420,6 +514,9 @@ public class RustroidRuntimeSessionTest {
 		float panY;
 		float placeX;
 		float placeY;
+		float zoomFactor = 1;
+		float zoomFocusX;
+		float zoomFocusY;
 		int placeCount;
 
 		@Override public void setXCoordinate(float xCoordinate) { }
@@ -436,6 +533,11 @@ public class RustroidRuntimeSessionTest {
 			placeX = screenX;
 			placeY = screenY;
 			placeCount++;
+		}
+		@Override public void zoomCameraBy(float factor, float focusX, float focusY) {
+			zoomFactor *= factor;
+			zoomFocusX = focusX;
+			zoomFocusY = focusY;
 		}
 	}
 

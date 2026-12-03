@@ -2282,6 +2282,9 @@ needs read and write access to it. You can always change permissions through you
     <string formatted="false" name="got_it">Got it</string>
     <string formatted="false" name="preference_description_hints">Enable to show hints</string>
     <string formatted="false" name="preference_title_enable_hints">Show hints </string>
+    <string name="create_project_block">Create block</string>
+    <string name="preference_title_legacy_visual_placement">Legacy Visual Placement</string>
+    <string name="preference_description_legacy_visual_placement">Use the original editor without overflow, camera pan, double-tap or pinch zoom</string>
     <string formatted="false" name="hint_category">All bricks are sorted in categories. Choose the category you are looking for.</string>
     <string formatted="false" name="hint_bricks">To add a brick to your script, tap on the brick you want to use.</string>
     <string formatted="false" name="hint_scripts">The script defines the behavior of your actor or object. To add bricks to the script,

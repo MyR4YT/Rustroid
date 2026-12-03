@@ -23,17 +23,18 @@
 
 package org.catrobat.catroid.visualplacement;
 
-/**
- * Converts between Pocket Code's centered, Y-up world and Android's top-left, Y-down view.
- * Camera coordinates use the same world units as the stage's OrthographicCamera.
- */
+/** Converts between Pocket Code's centered, Y-up world and Android's top-left, Y-down view. */
 public final class VisualPlacementCoordinateConverter {
+	public static final float MIN_ZOOM = 0.25f;
+	public static final float MAX_ZOOM = 8.0f;
+
 	private float viewportWidth;
 	private float viewportHeight;
 	private final float horizontalScale;
 	private final float verticalScale;
 	private float cameraX;
 	private float cameraY;
+	private float zoomFactor = 1.0f;
 
 	public VisualPlacementCoordinateConverter(float viewportWidth, float viewportHeight,
 			float horizontalScale, float verticalScale) {
@@ -62,32 +63,43 @@ public final class VisualPlacementCoordinateConverter {
 	}
 
 	public float worldToScreenX(float worldX) {
-		return worldToSceneX(worldX) + getCameraTranslationX();
+		return viewportWidth / 2f + worldX * horizontalScale * zoomFactor + getCameraTranslationX();
 	}
 
 	public float worldToScreenY(float worldY) {
-		return worldToSceneY(worldY) + getCameraTranslationY();
+		return viewportHeight / 2f - worldY * verticalScale * zoomFactor + getCameraTranslationY();
 	}
 
 	public float screenToWorldX(float screenX) {
-		return cameraX + (screenX - viewportWidth / 2f) / horizontalScale;
+		return cameraX + (screenX - viewportWidth / 2f) / (horizontalScale * zoomFactor);
 	}
 
 	public float screenToWorldY(float screenY) {
-		return cameraY - (screenY - viewportHeight / 2f) / verticalScale;
+		return cameraY - (screenY - viewportHeight / 2f) / (verticalScale * zoomFactor);
 	}
 
 	public float screenDeltaToWorldX(float deltaX) {
-		return deltaX / horizontalScale;
+		return deltaX / (horizontalScale * zoomFactor);
 	}
 
 	public float screenDeltaToWorldY(float deltaY) {
-		return -deltaY / verticalScale;
+		return -deltaY / (verticalScale * zoomFactor);
 	}
 
 	public void panCameraByScreenDelta(float deltaX, float deltaY) {
 		cameraX -= screenDeltaToWorldX(deltaX);
-		cameraY += deltaY / verticalScale;
+		cameraY += deltaY / (verticalScale * zoomFactor);
+	}
+
+	public void zoomCameraByScreenFactor(float factor, float focusX, float focusY) {
+		if (!isPositiveFinite(factor)) {
+			return;
+		}
+		float worldX = screenToWorldX(focusX);
+		float worldY = screenToWorldY(focusY);
+		zoomFactor = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoomFactor * factor));
+		cameraX = worldX - (focusX - viewportWidth / 2f) / (horizontalScale * zoomFactor);
+		cameraY = worldY + (focusY - viewportHeight / 2f) / (verticalScale * zoomFactor);
 	}
 
 	public void centerCameraOn(float worldX, float worldY) {
@@ -96,11 +108,11 @@ public final class VisualPlacementCoordinateConverter {
 	}
 
 	public float getCameraTranslationX() {
-		return -cameraX * horizontalScale;
+		return -cameraX * horizontalScale * zoomFactor;
 	}
 
 	public float getCameraTranslationY() {
-		return cameraY * verticalScale;
+		return cameraY * verticalScale * zoomFactor;
 	}
 
 	public float getCameraX() {
@@ -109,6 +121,10 @@ public final class VisualPlacementCoordinateConverter {
 
 	public float getCameraY() {
 		return cameraY;
+	}
+
+	public float getZoomFactor() {
+		return zoomFactor;
 	}
 
 	public float getViewportWidth() {

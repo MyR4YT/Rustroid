@@ -211,7 +211,7 @@ class NewSpriteDialogFragment(
 
     private fun startVisualPlacementActivity() {
         ProjectManager.getInstance().currentSprite = sprite
-        val intent = Intent(requireContext(), VisualPlacementActivity()::class.java)
+        val intent = Intent(requireContext(), VisualPlacementActivity.getActivityClass(requireContext()))
         intent.putExtra(EXTRA_X_TRANSFORM, BrickValues.X_POSITION)
         intent.putExtra(EXTRA_Y_TRANSFORM, BrickValues.Y_POSITION)
         activity?.startActivityForResult(intent, REQUEST_CODE_VISUAL_PLACEMENT)

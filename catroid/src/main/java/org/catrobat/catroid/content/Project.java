@@ -35,6 +35,7 @@ import org.catrobat.catroid.common.Constants;
 import org.catrobat.catroid.common.ScreenModes;
 import org.catrobat.catroid.common.ScreenValues;
 import org.catrobat.catroid.content.bricks.Brick;
+import org.catrobat.catroid.content.bricks.ProjectDefinedBrick;
 import org.catrobat.catroid.formulaeditor.UserData;
 import org.catrobat.catroid.formulaeditor.UserList;
 import org.catrobat.catroid.formulaeditor.UserVariable;
@@ -49,6 +50,8 @@ import org.catrobat.catroid.utils.Utils;
 import java.io.File;
 import java.io.Serializable;
 import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.UUID;
 import java.util.List;
 
 import static org.catrobat.catroid.common.Constants.Z_INDEX_BACKGROUND;
@@ -60,6 +63,8 @@ import static org.catrobat.catroid.utils.Utils.SPEECH_RECOGNITION_SUPPORTED_LANG
 		"header",
 		"settings",
 		"scenes",
+		"projectDefinedBricks",
+		"projectDefinedScripts",
 		"programVariableList",
 		"programListOfLists",
 		"programMultiplayerVariableList"
@@ -80,6 +85,10 @@ public class Project implements Serializable {
 	private List<UserList> userLists = new ArrayList<>();
 	@XStreamAlias("scenes")
 	private List<Scene> sceneList = new ArrayList<>();
+	@XStreamAlias("projectDefinedBricks")
+	private List<ProjectDefinedBrick> projectDefinedBrickList = new ArrayList<>();
+	@XStreamAlias("projectDefinedScripts")
+	private List<ProjectDefinedScript> projectDefinedScriptList = new ArrayList<>();
 
 	private transient File directory;
 
@@ -171,6 +180,92 @@ public class Project implements Serializable {
 
 	public Scene getDefaultScene() {
 		return sceneList.get(0);
+	}
+
+	public List<ProjectDefinedBrick> getProjectDefinedBrickList() {
+		if (projectDefinedBrickList == null) {
+			projectDefinedBrickList = new ArrayList<>();
+		}
+		return projectDefinedBrickList;
+	}
+
+	public List<ProjectDefinedScript> getProjectDefinedScriptList() {
+		if (projectDefinedScriptList == null) {
+			projectDefinedScriptList = new ArrayList<>();
+		}
+		return projectDefinedScriptList;
+	}
+
+	public ProjectDefinedBrick getProjectDefinedBrick(UUID userDefinedBrickId) {
+		for (ProjectDefinedBrick brick : getProjectDefinedBrickList()) {
+			if (brick.getUserDefinedBrickID().equals(userDefinedBrickId)) {
+				return brick;
+			}
+		}
+		return null;
+	}
+
+	public ProjectDefinedScript getProjectDefinedScript(UUID userDefinedBrickId) {
+		for (ProjectDefinedScript script : getProjectDefinedScriptList()) {
+			if (script.getUserDefinedBrickID().equals(userDefinedBrickId)) {
+				return script;
+			}
+		}
+		return null;
+	}
+
+	public void addProjectDefinedBrick(ProjectDefinedBrick brick) {
+		if (brick != null && getProjectDefinedBrick(brick.getUserDefinedBrickID()) == null) {
+			getProjectDefinedBrickList().add(brick);
+		}
+	}
+
+	public void addProjectDefinedScript(ProjectDefinedScript script) {
+		if (script != null && getProjectDefinedScript(script.getUserDefinedBrickID()) == null) {
+			getProjectDefinedScriptList().add(script);
+		}
+		attachProjectDefinedScripts();
+	}
+
+	public void detachProjectDefinedScripts() {
+		for (Scene scene : sceneList) {
+			for (Sprite sprite : scene.getSpriteList()) {
+				Iterator<Script> scripts = sprite.getScriptList().iterator();
+				while (scripts.hasNext()) {
+					if (scripts.next() instanceof ProjectDefinedScript) {
+						scripts.remove();
+					}
+				}
+			}
+		}
+	}
+
+	public void attachProjectDefinedScripts() {
+		detachProjectDefinedScripts();
+		for (ProjectDefinedScript script : getProjectDefinedScriptList()) {
+			Sprite owner = findSpriteByName(script.getOwnerSpriteName());
+			if (owner == null && !sceneList.isEmpty() && !getDefaultScene().getSpriteList().isEmpty()) {
+				owner = getDefaultScene().getSpriteList().get(0);
+				script.setOwnerSpriteName(owner.getName());
+			}
+			if (owner != null) {
+				owner.addScript(script);
+			}
+		}
+	}
+
+	private Sprite findSpriteByName(String name) {
+		if (name == null) {
+			return null;
+		}
+		for (Scene scene : sceneList) {
+			for (Sprite sprite : scene.getSpriteList()) {
+				if (name.equals(sprite.getName())) {
+					return sprite;
+				}
+			}
+		}
+		return null;
 	}
 
 	public <T> boolean hasUserDataChanged(List<T> newUserData, List<T> oldUserData) {

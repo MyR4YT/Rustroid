@@ -73,6 +73,7 @@
     <color name="orange">#E68B00</color>
     <color name="red">#D50000</color>
     <color name="dark_blue">#32529D</color>
+    <color name="brick_color_hot_pink">#FF1493</color>
 
     <!-- Misc Text Colors -->
     <color name="formula_editor_intro_heading_color">#FF6600</color>

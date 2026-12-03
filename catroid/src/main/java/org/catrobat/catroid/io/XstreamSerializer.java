@@ -44,6 +44,7 @@ import org.catrobat.catroid.content.GroupSprite;
 import org.catrobat.catroid.content.LegoEV3Setting;
 import org.catrobat.catroid.content.LegoNXTSetting;
 import org.catrobat.catroid.content.Project;
+import org.catrobat.catroid.content.ProjectDefinedScript;
 import org.catrobat.catroid.content.RaspiInterruptScript;
 import org.catrobat.catroid.content.Scene;
 import org.catrobat.catroid.content.Script;
@@ -262,6 +263,7 @@ import org.catrobat.catroid.content.bricks.TurnLeftBrick;
 import org.catrobat.catroid.content.bricks.TurnLeftSpeedBrick;
 import org.catrobat.catroid.content.bricks.TurnRightBrick;
 import org.catrobat.catroid.content.bricks.TurnRightSpeedBrick;
+import org.catrobat.catroid.content.bricks.ProjectDefinedBrick;
 import org.catrobat.catroid.content.bricks.UserDefinedBrick;
 import org.catrobat.catroid.content.bricks.UserDefinedReceiverBrick;
 import org.catrobat.catroid.content.bricks.UserListBrick;
@@ -422,6 +424,7 @@ public final class XstreamSerializer {
 		xstream.alias("script", WhenTouchDownScript.class);
 		xstream.alias("script", WhenBackgroundChangesScript.class);
 		xstream.alias("script", UserDefinedScript.class);
+		xstream.alias("script", ProjectDefinedScript.class);
 		xstream.alias("script", EmptyScript.class);
 
 		xstream.alias("brick", AddItemToUserListBrick.class);
@@ -460,6 +463,7 @@ public final class XstreamSerializer {
 		xstream.alias("brick", IfThenLogicEndBrick.class);
 
 		xstream.alias("brick", UserDefinedBrick.class);
+		xstream.alias("brick", ProjectDefinedBrick.class);
 		xstream.alias("brick", UserDefinedReceiverBrick.class);
 		xstream.alias("brick", ReportBrick.class);
 		xstream.alias("brick", IfOnEdgeBounceBrick.class);
@@ -709,6 +713,7 @@ public final class XstreamSerializer {
 					scene.setProject(project);
 				}
 			}
+			project.attachProjectDefinedScripts();
 			project.checkForInvisibleSprites();
 			project.setDirectory(projectDir);
 			setFileReferences(project);
@@ -826,7 +831,13 @@ public final class XstreamSerializer {
 		}
 
 		try {
-			String currentXml = XML_HEADER.concat(xstream.toXML(project));
+			project.detachProjectDefinedScripts();
+			String currentXml;
+			try {
+				currentXml = XML_HEADER.concat(xstream.toXML(project));
+			} finally {
+				project.attachProjectDefinedScripts();
+			}
 			File tmpCodeFile = new File(project.getDirectory(), TMP_CODE_XML_FILE_NAME);
 			File currentCodeFile = new File(project.getDirectory(), CODE_XML_FILE_NAME);
 
@@ -905,11 +916,13 @@ public final class XstreamSerializer {
 	public String getXmlAsStringFromProject(Project project) {
 		loadSaveLock.lock();
 		String xmlString;
+		project.detachProjectDefinedScripts();
 		try {
 			prepareXstream(project.getClass(), project.getSceneList().get(0).getClass());
 			xmlString = xstream.toXML(project);
 			prepareXstream(Project.class, Scene.class);
 		} finally {
+			project.attachProjectDefinedScripts();
 			loadSaveLock.unlock();
 		}
 		return xmlString;

@@ -23,6 +23,7 @@
 
 package org.catrobat.catroid.ui.fragment
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -37,9 +38,12 @@ import android.widget.ScrollView
 
 import org.catrobat.catroid.ProjectManager
 import org.catrobat.catroid.R
+import org.catrobat.catroid.content.ProjectDefinedScript
+import org.catrobat.catroid.content.bricks.ProjectDefinedBrick
 import org.catrobat.catroid.content.bricks.UserDefinedBrick
 import org.catrobat.catroid.content.bricks.UserDefinedReceiverBrick
 import org.catrobat.catroid.userbrick.UserDefinedBrickData.UserDefinedBrickDataType
+import org.catrobat.catroid.ui.SpriteActivity
 import org.catrobat.catroid.utils.ToastUtil
 import androidx.appcompat.app.AppCompatActivity
 import androidx.fragment.app.Fragment
@@ -51,6 +55,15 @@ import org.koin.android.ext.android.inject
 class AddUserDefinedBrickFragment : Fragment() {
     companion object {
         const val TAG: String = "add_user_defined_brick_fragment"
+        const val PROJECT_SCOPE_ARGUMENT: String = "project_scope"
+        fun newProjectDefinedInstance(): AddUserDefinedBrickFragment {
+            val fragment = AddUserDefinedBrickFragment()
+            val bundle = Bundle()
+            bundle.putSerializable(UserDefinedBrick.USER_BRICK_BUNDLE_ARGUMENT, ProjectDefinedBrick())
+            bundle.putBoolean(PROJECT_SCOPE_ARGUMENT, true)
+            fragment.arguments = bundle
+            return fragment
+        }
         fun newInstance(addBrickListener: AddBrickFragment.OnAddBrickListener): AddUserDefinedBrickFragment {
             val fragment = AddUserDefinedBrickFragment()
             fragment.addBrickListener = addBrickListener
@@ -59,6 +72,7 @@ class AddUserDefinedBrickFragment : Fragment() {
     }
 
     private var addBrickListener: AddBrickFragment.OnAddBrickListener? = null
+    private var projectScope = false
     private var userDefinedBrick: UserDefinedBrick? = null
     private var userBrickView: View? = null
     private var userBrickSpace: LinearLayout? = null
@@ -87,6 +101,7 @@ class AddUserDefinedBrickFragment : Fragment() {
 
         val arguments = arguments
         arguments?.let {
+            projectScope = arguments.getBoolean(PROJECT_SCOPE_ARGUMENT, false)
             userDefinedBrick =
                 arguments.getSerializable(UserDefinedBrick.USER_BRICK_BUNDLE_ARGUMENT)
                     as UserDefinedBrick
@@ -98,7 +113,7 @@ class AddUserDefinedBrickFragment : Fragment() {
         val activity = activity as AppCompatActivity
 
         val actionBar = activity.supportActionBar
-        actionBar?.setTitle(R.string.category_user_bricks)
+        actionBar?.setTitle(if (projectScope) R.string.create_project_block else R.string.category_user_bricks)
         setHasOptionsMenu(true)
         return view
     }
@@ -127,6 +142,10 @@ class AddUserDefinedBrickFragment : Fragment() {
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        if (item.itemId == R.id.confirm && projectScope) {
+            confirmProjectDefinedBrick()
+            return true
+        }
         if (item.itemId == R.id.confirm) {
             val currentSprite = projectManager.currentSprite
             val brickIsEmpty: Boolean = userDefinedBrick?.isEmpty as Boolean
@@ -150,6 +169,26 @@ class AddUserDefinedBrickFragment : Fragment() {
             }
         }
         return super.onOptionsItemSelected(item)
+    }
+
+    private fun confirmProjectDefinedBrick() {
+        val brick = userDefinedBrick as? ProjectDefinedBrick ?: return
+        val project = projectManager.currentProject ?: return
+        val owner = projectManager.currentSprite ?: return
+        val brickIsEmpty = brick.isEmpty
+        if (brickIsEmpty) brick.addLabel("")
+        val duplicate = project.projectDefinedBrickList.any { it.isUserDefinedBrickDataEqual(brick) }
+        if (duplicate) {
+            ToastUtil.showErrorWithColor(context, R.string.brick_user_defined_already_exists, Color.RED)
+            if (brickIsEmpty) brick.removeLastLabel()
+            return
+        }
+        project.addProjectDefinedBrick(brick)
+        project.addProjectDefinedScript(ProjectDefinedScript(brick.userDefinedBrickID, owner.name))
+        parentFragmentManager.popBackStack()
+        val intent = Intent(requireContext(), SpriteActivity::class.java)
+        intent.putExtra(SpriteActivity.EXTRA_FRAGMENT_POSITION, SpriteActivity.FRAGMENT_SCRIPTS)
+        startActivity(intent)
     }
 
     private fun addUserDefinedScriptToScript(brickToAddScript: UserDefinedBrick?) {
