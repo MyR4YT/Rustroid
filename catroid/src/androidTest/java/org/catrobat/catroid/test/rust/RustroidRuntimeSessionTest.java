@@ -318,6 +318,7 @@ public class RustroidRuntimeSessionTest {
 	@Test
 	public void dictionaryDeclarationsUsePortableXstreamNames() {
 		Project project = new Project();
+		project.addScene(new Scene("Scene", project));
 		project.addUserDictionary(new UserDictionary("save"));
 		String xml = XstreamSerializer.getInstance().getXmlAsStringFromProject(project);
 		assertTrue(xml.contains("<programDictionaryList>"));
