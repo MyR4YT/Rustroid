@@ -37,6 +37,7 @@ import org.catrobat.catroid.common.ScreenValues;
 import org.catrobat.catroid.content.bricks.Brick;
 import org.catrobat.catroid.content.bricks.ProjectDefinedBrick;
 import org.catrobat.catroid.formulaeditor.UserData;
+import org.catrobat.catroid.formulaeditor.UserDictionary;
 import org.catrobat.catroid.formulaeditor.UserList;
 import org.catrobat.catroid.formulaeditor.UserVariable;
 import org.catrobat.catroid.io.XStreamFieldKeyOrder;
@@ -67,6 +68,7 @@ import static org.catrobat.catroid.utils.Utils.SPEECH_RECOGNITION_SUPPORTED_LANG
 		"projectDefinedScripts",
 		"programVariableList",
 		"programListOfLists",
+		"programDictionaryList",
 		"programMultiplayerVariableList"
 })
 public class Project implements Serializable {
@@ -83,6 +85,8 @@ public class Project implements Serializable {
 	private List<UserVariable> multiplayerVariables = new ArrayList<>();
 	@XStreamAlias("programListOfLists")
 	private List<UserList> userLists = new ArrayList<>();
+	@XStreamAlias("programDictionaryList")
+	private List<UserDictionary> userDictionaries = new ArrayList<>();
 	@XStreamAlias("scenes")
 	private List<Scene> sceneList = new ArrayList<>();
 	@XStreamAlias("projectDefinedBricks")
@@ -217,6 +221,23 @@ public class Project implements Serializable {
 	public void addProjectDefinedBrick(ProjectDefinedBrick brick) {
 		if (brick != null && getProjectDefinedBrick(brick.getUserDefinedBrickID()) == null) {
 			getProjectDefinedBrickList().add(brick);
+		}
+	}
+
+	public void removeProjectDefinedBrick(UUID userDefinedBrickId) {
+		getProjectDefinedBrickList().removeIf(brick -> userDefinedBrickId.equals(brick.getUserDefinedBrickID()));
+		getProjectDefinedScriptList().removeIf(script -> userDefinedBrickId.equals(script.getUserDefinedBrickID()));
+		for (Scene scene : sceneList) {
+			for (Sprite sprite : scene.getSpriteList()) {
+				for (Script script : new ArrayList<>(sprite.getScriptList())) {
+					if (script instanceof ProjectDefinedScript
+							&& userDefinedBrickId.equals(((ProjectDefinedScript) script).getUserDefinedBrickID())) {
+						sprite.removeScript(script);
+					} else {
+						script.removeAllOccurrencesOfProjectDefinedBrick(script.getBrickList(), userDefinedBrickId);
+					}
+				}
+			}
 		}
 	}
 
@@ -403,6 +424,26 @@ public class Project implements Serializable {
 		return false;
 	}
 
+	public List<UserDictionary> getUserDictionaries() {
+		if (userDictionaries == null) {
+			userDictionaries = new ArrayList<>();
+		}
+		return userDictionaries;
+	}
+
+	public UserDictionary getUserDictionary(String name) {
+		for (UserDictionary dictionary : getUserDictionaries()) {
+			if (dictionary.getName().equals(name)) {
+				return dictionary;
+			}
+		}
+		return null;
+	}
+
+	public boolean addUserDictionary(UserDictionary dictionary) {
+		return getUserDictionaries().add(dictionary);
+	}
+
 	public List<UserVariable> getMultiplayerVariablesCopy() {
 		if (multiplayerVariables == null) {
 			multiplayerVariables = new ArrayList<>();
@@ -446,6 +487,9 @@ public class Project implements Serializable {
 		}
 		for (UserList userList : userLists) {
 			userList.reset();
+		}
+		for (UserDictionary dictionary : getUserDictionaries()) {
+			dictionary.reset();
 		}
 		for (UserVariable multiplayerVariable : multiplayerVariables) {
 			multiplayerVariable.reset();
@@ -618,6 +662,7 @@ public class Project implements Serializable {
 
 	public boolean isGlobalVariable(UserData<?> item) {
 		return getUserVariables().contains(item) || getUserLists().contains(item)
+				|| getUserDictionaries().contains(item)
 				|| getMultiplayerVariables().contains(item);
 	}
 

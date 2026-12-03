@@ -12,6 +12,7 @@ package org.catrobat.catroid.stage;
 import org.catrobat.catroid.content.Project;
 import org.catrobat.catroid.content.Scene;
 import org.catrobat.catroid.content.Sprite;
+import org.catrobat.catroid.formulaeditor.UserDictionary;
 import org.catrobat.catroid.formulaeditor.UserList;
 import org.catrobat.catroid.formulaeditor.UserVariable;
 import org.json.JSONArray;
@@ -32,6 +33,7 @@ public final class RustUserDataSync {
 		}
 		syncVariables(userData.optJSONObject("globalVariables"), project.getUserVariables());
 		syncLists(userData.optJSONObject("globalLists"), project.getUserLists());
+		syncDictionaries(userData.optJSONObject("globalDictionaries"), project.getUserDictionaries());
 
 		JSONObject scenes = userData.optJSONObject("scenes");
 		if (scenes == null) {
@@ -49,12 +51,16 @@ public final class RustUserDataSync {
 			}
 			JSONObject spriteVariables = sceneData.optJSONObject("spriteVariables");
 			JSONObject spriteLists = sceneData.optJSONObject("spriteLists");
+			JSONObject spriteDictionaries = sceneData.optJSONObject("spriteDictionaries");
 			for (Sprite sprite : scene.getSpriteList()) {
 				if (spriteVariables != null) {
 					syncVariables(spriteVariables.optJSONObject(sprite.getName()), sprite.getUserVariables());
 				}
 				if (spriteLists != null) {
 					syncLists(spriteLists.optJSONObject(sprite.getName()), sprite.getUserLists());
+				}
+				if (spriteDictionaries != null) {
+					syncDictionaries(spriteDictionaries.optJSONObject(sprite.getName()), sprite.getUserDictionaries());
 				}
 			}
 		}
@@ -79,6 +85,24 @@ public final class RustUserDataSync {
 			JSONArray value = values.optJSONArray(list.getName());
 			if (value != null) {
 				list.setValue(javaList(value));
+			}
+		}
+	}
+
+	private static void syncDictionaries(JSONObject values, List<UserDictionary> declarations) {
+		if (values == null) {
+			return;
+		}
+		for (UserDictionary dictionary : declarations) {
+			JSONObject entries = values.optJSONObject(dictionary.getName());
+			if (entries == null) {
+				continue;
+			}
+			dictionary.reset();
+			Iterator<String> keys = entries.keys();
+			while (keys.hasNext()) {
+				String key = keys.next();
+				dictionary.setValueForKey(key, javaValue(entries.opt(key)));
 			}
 		}
 	}

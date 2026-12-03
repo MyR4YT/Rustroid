@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
-use catroid_core::{equals_catrobat, EvaluationContext, Expr, Formula, Value};
+use catroid_core::{equals_catrobat, EvaluationContext, Expr, Formula, Function, Value};
 
 use crate::physics::PhysicsWorld;
 use crate::runtime::RuntimeScene;
@@ -25,8 +25,10 @@ pub struct FrameSnapshot {
 pub struct EditorUserDataSnapshot {
     pub global_variables: BTreeMap<String, Value>,
     pub global_lists: BTreeMap<String, Vec<Value>>,
+    pub global_dictionaries: BTreeMap<String, BTreeMap<String, Value>>,
     pub scene_variables: BTreeMap<String, BTreeMap<String, BTreeMap<String, Value>>>,
     pub scene_lists: BTreeMap<String, BTreeMap<String, BTreeMap<String, Vec<Value>>>>,
+    pub scene_dictionaries: BTreeMap<String, BTreeMap<String, BTreeMap<String, BTreeMap<String, Value>>>>,
 }
 
 #[derive(Debug, Clone)]
@@ -168,6 +170,7 @@ pub struct RunReport {
     pub states: BTreeMap<String, SpriteState>,
     pub global_variables: BTreeMap<String, Value>,
     pub global_lists: BTreeMap<String, Vec<Value>>,
+    pub global_dictionaries: BTreeMap<String, BTreeMap<String, Value>>,
     pub sprite_variables: BTreeMap<String, BTreeMap<String, Value>>,
     pub sprite_lists: BTreeMap<String, BTreeMap<String, Vec<Value>>>,
     pub text_overlays: Vec<TextOverlayState>,
@@ -222,6 +225,8 @@ impl RunReport {
 
 pub(crate) type SharedLists = BTreeMap<String, Rc<Vec<Value>>>;
 pub(crate) type LocalLists = BTreeMap<String, SharedLists>;
+pub(crate) type SharedDictionaries = BTreeMap<String, Rc<BTreeMap<String, Value>>>;
+pub(crate) type LocalDictionaries = BTreeMap<String, SharedDictionaries>;
 
 pub(crate) struct SceneExecutionSnapshot {
     pub(crate) scene: Option<RuntimeScene>,
@@ -237,6 +242,7 @@ pub(crate) struct SceneExecutionSnapshot {
     pub(crate) physics_gravity: (f64, f64),
     pub(crate) locals: BTreeMap<String, BTreeMap<String, Value>>,
     pub(crate) local_lists: LocalLists,
+    pub(crate) local_dictionaries: LocalDictionaries,
     pub(crate) pending_events: Vec<crate::events::RuntimeEvent>,
     pub(crate) broadcast_waiters: BTreeMap<u64, usize>,
     pub(crate) dirty_variables: BTreeSet<String>,
@@ -272,8 +278,10 @@ pub struct Execution {
     context: EvaluationContext,
     pub(crate) globals: BTreeMap<String, Value>,
     pub(crate) global_lists: SharedLists,
+    pub(crate) global_dictionaries: SharedDictionaries,
     pub(crate) locals: BTreeMap<String, BTreeMap<String, Value>>,
     pub(crate) local_lists: LocalLists,
+    pub(crate) local_dictionaries: LocalDictionaries,
     pub(crate) injected_sensors: BTreeMap<String, Value>,
     pub(crate) active_user_defined_inputs: Option<Rc<BTreeMap<String, Value>>>,
     pub(crate) glide_velocities: BTreeMap<String, (f64, f64)>,
@@ -296,6 +304,7 @@ pub struct Execution {
         (
             BTreeMap<String, BTreeMap<String, Value>>,
             LocalLists,
+            LocalDictionaries,
         ),
     >,
     text_overlays: BTreeMap<(String, String), TextOverlayState>,
@@ -328,8 +337,10 @@ impl Execution {
             context: EvaluationContext::catrobat_seeded(seed),
             globals: BTreeMap::new(),
             global_lists: BTreeMap::new(),
+            global_dictionaries: BTreeMap::new(),
             locals: BTreeMap::new(),
             local_lists: BTreeMap::new(),
+            local_dictionaries: BTreeMap::new(),
             injected_sensors: BTreeMap::new(),
             active_user_defined_inputs: None,
             glide_velocities: BTreeMap::new(),
@@ -371,6 +382,9 @@ impl Execution {
         for name in &self.project.user_data.global_lists {
             self.global_lists.entry(name.clone()).or_default();
         }
+        for name in &self.project.user_data.global_dictionaries {
+            self.global_dictionaries.entry(name.clone()).or_default();
+        }
         for scene in &self.project.scenes {
             for sprite in &scene.sprites {
                 for script in &sprite.scripts {
@@ -392,6 +406,16 @@ impl Execution {
                                     &mut self.local_lists,
                                     &sprite.name,
                                     list,
+                                );
+                            }
+                        }
+                        if let Some(dictionary) = &brick.dictionary {
+                            if dictionary.scope == VariableScope::Global {
+                                initialize_dictionary(
+                                    &mut self.global_dictionaries,
+                                    &mut self.local_dictionaries,
+                                    &sprite.name,
+                                    dictionary,
                                 );
                             }
                         }
@@ -436,6 +460,15 @@ impl Execution {
                         .or_default();
                 }
             }
+            if let Some(names) = self.project.user_data.sprite_dictionaries.get(&key) {
+                for name in names {
+                    self.local_dictionaries
+                        .entry(sprite.name.clone())
+                        .or_default()
+                        .entry(name.clone())
+                        .or_default();
+                }
+            }
             for script in &sprite.scripts {
                 for brick in &script.bricks {
                     if let Some(variable) = &brick.variable {
@@ -455,6 +488,16 @@ impl Execution {
                                 &mut self.local_lists,
                                 &sprite.name,
                                 list,
+                            );
+                        }
+                    }
+                    if let Some(dictionary) = &brick.dictionary {
+                        if dictionary.scope == VariableScope::Sprite {
+                            initialize_dictionary(
+                                &mut self.global_dictionaries,
+                                &mut self.local_dictionaries,
+                                &sprite.name,
+                                dictionary,
                             );
                         }
                     }
@@ -552,20 +595,25 @@ impl Execution {
     pub fn editor_user_data_snapshot(&self) -> EditorUserDataSnapshot {
         let mut scene_variables = BTreeMap::new();
         let mut scene_lists = BTreeMap::new();
-        for (scene, (variables, lists)) in &self.scene_local_backups {
+        let mut scene_dictionaries = BTreeMap::new();
+        for (scene, (variables, lists, dictionaries)) in &self.scene_local_backups {
             scene_variables.insert(scene.clone(), variables.clone());
             scene_lists.insert(scene.clone(), owned_local_lists(lists));
+            scene_dictionaries.insert(scene.clone(), owned_local_dictionaries(dictionaries));
         }
         if let Some(scene) = self.current_scene_name() {
-            let (variables, lists) = self.persistent_locals();
+            let (variables, lists, dictionaries) = self.persistent_locals();
             scene_variables.insert(scene.to_owned(), variables);
             scene_lists.insert(scene.to_owned(), owned_local_lists(&lists));
+            scene_dictionaries.insert(scene.to_owned(), owned_local_dictionaries(&dictionaries));
         }
         EditorUserDataSnapshot {
             global_variables: self.globals.clone(),
             global_lists: owned_lists(&self.global_lists),
+            global_dictionaries: owned_dictionaries(&self.global_dictionaries),
             scene_variables,
             scene_lists,
+            scene_dictionaries,
         }
     }
 
@@ -590,16 +638,19 @@ impl Execution {
     ) -> (
         BTreeMap<String, BTreeMap<String, Value>>,
         LocalLists,
+        LocalDictionaries,
     ) {
         let mut locals = self.locals.clone();
         let mut lists = self.local_lists.clone();
+        let mut dictionaries = self.local_dictionaries.clone();
         if let Some(scene) = &self.scene {
             for clone in scene.sprites.iter().filter(|sprite| sprite.is_clone) {
                 locals.remove(&clone.name);
                 lists.remove(&clone.name);
+                dictionaries.remove(&clone.name);
             }
         }
-        (locals, lists)
+        (locals, lists, dictionaries)
     }
 
     fn remember_current_scene_locals(&mut self) {
@@ -624,6 +675,7 @@ impl Execution {
             physics_gravity: self.physics.gravity(),
             locals: self.locals.clone(),
             local_lists: self.local_lists.clone(),
+            local_dictionaries: self.local_dictionaries.clone(),
             pending_events: self.pending_events.clone(),
             broadcast_waiters: self.broadcast_waiters.clone(),
             dirty_variables: self.dirty_variables.clone(),
@@ -639,6 +691,7 @@ impl Execution {
         self.collision_scene_revision += 1;
         self.locals = snapshot.locals;
         self.local_lists = snapshot.local_lists;
+        self.local_dictionaries = snapshot.local_dictionaries;
         self.pending_events = snapshot.pending_events;
         self.broadcast_waiters = snapshot.broadcast_waiters;
         self.dirty_variables = snapshot.dirty_variables;
@@ -692,23 +745,26 @@ impl Execution {
             for clone in current.sprites.iter().filter(|sprite| sprite.is_clone) {
                 self.locals.remove(&clone.name);
                 self.local_lists.remove(&clone.name);
+                self.local_dictionaries.remove(&clone.name);
             }
         }
         if let Some(current_name) = self.report.current_scene.clone() {
             self.scene_local_backups.insert(
                 current_name,
-                (self.locals.clone(), self.local_lists.clone()),
+                (self.locals.clone(), self.local_lists.clone(), self.local_dictionaries.clone()),
             );
         }
 
         self.scene = Some(RuntimeScene::new(scene));
         self.collision_scene_revision += 1;
-        if let Some((locals, lists)) = self.scene_local_backups.get(name).cloned() {
+        if let Some((locals, lists, dictionaries)) = self.scene_local_backups.get(name).cloned() {
             self.locals = locals;
             self.local_lists = lists;
+            self.local_dictionaries = dictionaries;
         } else {
             self.locals.clear();
             self.local_lists.clear();
+            self.local_dictionaries.clear();
             if let Some(scene) = self.scene.clone() {
                 self.initialize_scene_locals(&scene, name);
             }
@@ -776,6 +832,7 @@ impl Execution {
         }
         self.report.global_variables = self.globals.clone();
         self.report.global_lists = owned_lists(&self.global_lists);
+        self.report.global_dictionaries = owned_dictionaries(&self.global_dictionaries);
         self.report.sprite_variables = self.locals.clone();
         self.report.sprite_lists = owned_local_lists(&self.local_lists);
     }
@@ -943,6 +1000,41 @@ impl Execution {
                     expected: expected.map_or(Value::Text("null".into()), Value::List),
                     passed,
                 });
+            }
+            "SetDictionaryValueBrick" => {
+                let key = self.eval_optional(sprite, brick.formulas.get("DICTIONARY_KEY"));
+                let value = self.eval_optional(sprite, brick.formulas.get("DICTIONARY_VALUE"));
+                match (key, value) {
+                    (Ok(key), Ok(value)) => {
+                        if let Some(binding) = &brick.dictionary {
+                            self.mutate_dictionary(sprite, binding, |dictionary| {
+                                dictionary.insert(key.to_display_string(), value);
+                                true
+                            });
+                        }
+                    }
+                    (key, value) => self.record_formula_errors(sprite, key, value),
+                }
+            }
+            "DeleteDictionaryKeyBrick" => {
+                match self.eval_optional(sprite, brick.formulas.get("DICTIONARY_KEY")) {
+                    Ok(key) => {
+                        if let Some(binding) = &brick.dictionary {
+                            self.mutate_dictionary(sprite, binding, |dictionary| {
+                                dictionary.remove(&key.to_display_string()).is_some()
+                            });
+                        }
+                    }
+                    Err(error) => self.report.errors.push(format!("{sprite}: {error}")),
+                }
+            }
+            "ClearDictionaryBrick" => {
+                if let Some(binding) = &brick.dictionary {
+                    self.mutate_dictionary(sprite, binding, |dictionary| {
+                        dictionary.clear();
+                        true
+                    });
+                }
             }
             "AddItemToUserListBrick" => {
                 let value = self.eval_optional(sprite, brick.formulas.get("LIST_ADD_ITEM"));
@@ -1684,6 +1776,7 @@ impl Execution {
         self.context.clear_variables();
         self.context.clear_user_defined_inputs();
         self.context.clear_lists();
+        self.context.clear_dictionaries();
         self.context.clear_sensors();
         self.context.clear_collisions();
         let mut user_defined_input_names = BTreeSet::new();
@@ -1720,6 +1813,30 @@ impl Execution {
             if let Some(values) = values {
                 self.context.set_list_shared(name, values);
             }
+        }
+        let mut dictionary_names = BTreeSet::new();
+        let mut all_dictionaries = false;
+        collect_dictionary_names(formula.root(), &mut dictionary_names, &mut all_dictionaries);
+        let mut visible_dictionaries = BTreeMap::new();
+        if all_dictionaries {
+            visible_dictionaries.extend(self.global_dictionaries.iter().map(|(name, values)| (name.clone(), Rc::clone(values))));
+            if let Some(local) = self.local_dictionaries.get(sprite) {
+                visible_dictionaries.extend(local.iter().map(|(name, values)| (name.clone(), Rc::clone(values))));
+            }
+        } else {
+            for name in dictionary_names {
+                let values = self
+                    .local_dictionaries
+                    .get(sprite)
+                    .and_then(|dictionaries| dictionaries.get(&name))
+                    .or_else(|| self.global_dictionaries.get(&name));
+                if let Some(values) = values {
+                    visible_dictionaries.insert(name, Rc::clone(values));
+                }
+            }
+        }
+        for (name, values) in visible_dictionaries {
+            self.context.set_dictionary_shared(name, &values);
         }
         let state = self.state(sprite);
         let physics_velocity = self.physics.velocity(sprite).unwrap_or((0.0, 0.0));
@@ -2419,6 +2536,22 @@ impl Execution {
         changed
     }
 
+    fn mutate_dictionary(
+        &mut self,
+        sprite: &str,
+        binding: &VariableBinding,
+        operation: impl FnOnce(&mut BTreeMap<String, Value>) -> bool,
+    ) -> bool {
+        let dictionary = match binding.scope {
+            VariableScope::Global => self.global_dictionaries.get_mut(&binding.name),
+            VariableScope::Sprite => match self.local_dictionaries.get_mut(sprite) {
+                Some(dictionaries) => dictionaries.get_mut(&binding.name),
+                None => None,
+            },
+        };
+        dictionary.is_some_and(|dictionary| operation(Rc::make_mut(dictionary)))
+    }
+
     fn list_index(
         &mut self,
         sprite: &str,
@@ -2475,6 +2608,24 @@ pub(crate) fn owned_local_lists(lists: &LocalLists) -> BTreeMap<String, BTreeMap
         .collect()
 }
 
+pub(crate) fn owned_dictionaries(
+    dictionaries: &SharedDictionaries,
+) -> BTreeMap<String, BTreeMap<String, Value>> {
+    dictionaries
+        .iter()
+        .map(|(name, values)| (name.clone(), values.as_ref().clone()))
+        .collect()
+}
+
+pub(crate) fn owned_local_dictionaries(
+    dictionaries: &LocalDictionaries,
+) -> BTreeMap<String, BTreeMap<String, BTreeMap<String, Value>>> {
+    dictionaries
+        .iter()
+        .map(|(sprite, values)| (sprite.clone(), owned_dictionaries(values)))
+        .collect()
+}
+
 pub(crate) fn initial_scene_states(scene: &RuntimeScene) -> BTreeMap<String, SpriteState> {
     scene
         .sprites
@@ -2518,6 +2669,26 @@ fn initialize_variable(
 fn initialize_list(
     globals: &mut SharedLists,
     locals: &mut LocalLists,
+    sprite: &str,
+    binding: &VariableBinding,
+) {
+    match binding.scope {
+        VariableScope::Global => {
+            globals.entry(binding.name.clone()).or_default();
+        }
+        VariableScope::Sprite => {
+            locals
+                .entry(sprite.to_owned())
+                .or_default()
+                .entry(binding.name.clone())
+                .or_default();
+        }
+    }
+}
+
+fn initialize_dictionary(
+    globals: &mut SharedDictionaries,
+    locals: &mut LocalDictionaries,
     sprite: &str,
     binding: &VariableBinding,
 ) {
@@ -2602,6 +2773,42 @@ fn collect_variable_names(expr: &Expr, output: &mut BTreeSet<String>) {
         Expr::Function { arguments, .. } => {
             for argument in arguments {
                 collect_variable_names(argument, output);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn collect_dictionary_names(
+    expr: &Expr,
+    output: &mut BTreeSet<String>,
+    all: &mut bool,
+) {
+    if let Expr::Function { function, arguments } = expr {
+        if matches!(
+            function,
+            Function::DictionaryValue | Function::DictionaryContains | Function::DictionarySize
+        ) {
+            match arguments.first() {
+                Some(Expr::String(name)) => {
+                    output.insert(name.clone());
+                }
+                Some(Expr::Literal(Value::Text(name))) => {
+                    output.insert(name.clone());
+                }
+                _ => *all = true,
+            }
+        }
+    }
+    match expr {
+        Expr::Unary { expression, .. } => collect_dictionary_names(expression, output, all),
+        Expr::Binary { left, right, .. } => {
+            collect_dictionary_names(left, output, all);
+            collect_dictionary_names(right, output, all);
+        }
+        Expr::Function { arguments, .. } => {
+            for argument in arguments {
+                collect_dictionary_names(argument, output, all);
             }
         }
         _ => {}
@@ -2777,6 +2984,9 @@ pub(crate) fn is_supported(kind: &str) -> bool {
             | "InsertItemIntoUserListBrick"
             | "ReplaceItemInUserListBrick"
             | "ClearUserListBrick"
+            | "SetDictionaryValueBrick"
+            | "DeleteDictionaryKeyBrick"
+            | "ClearDictionaryBrick"
             | "GoNStepsBackBrick"
             | "GoToBrick"
             | "PointToBrick"

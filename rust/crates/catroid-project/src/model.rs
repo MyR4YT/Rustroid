@@ -50,8 +50,10 @@ impl Project {
 pub struct UserDataDeclarations {
     pub global_variables: BTreeSet<String>,
     pub global_lists: BTreeSet<String>,
+    pub global_dictionaries: BTreeSet<String>,
     pub sprite_variables: BTreeMap<(String, String), BTreeSet<String>>,
     pub sprite_lists: BTreeMap<(String, String), BTreeSet<String>>,
+    pub sprite_dictionaries: BTreeMap<(String, String), BTreeSet<String>>,
 }
 
 #[derive(Debug, Clone)]
@@ -144,6 +146,7 @@ pub struct Brick {
     pub formulas: BTreeMap<String, Formula>,
     pub variable: Option<VariableBinding>,
     pub list: Option<VariableBinding>,
+    pub dictionary: Option<VariableBinding>,
     pub list_bindings: BTreeMap<String, VariableBinding>,
     pub look_name: Option<String>,
     pub broadcast_message: Option<String>,
@@ -166,6 +169,7 @@ impl Default for Brick {
             formulas: BTreeMap::new(),
             variable: None,
             list: None,
+            dictionary: None,
             list_bindings: BTreeMap::new(),
             look_name: None,
             broadcast_message: None,

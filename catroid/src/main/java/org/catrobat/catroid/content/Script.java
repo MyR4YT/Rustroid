@@ -27,6 +27,7 @@ import com.thoughtworks.xstream.annotations.XStreamAsAttribute;
 import org.catrobat.catroid.content.actions.ScriptSequenceAction;
 import org.catrobat.catroid.content.bricks.Brick;
 import org.catrobat.catroid.content.bricks.CompositeBrick;
+import org.catrobat.catroid.content.bricks.ProjectDefinedBrick;
 import org.catrobat.catroid.content.bricks.FormulaBrick;
 import org.catrobat.catroid.content.bricks.ListSelectorBrick;
 import org.catrobat.catroid.content.bricks.ScriptBrick;
@@ -177,6 +178,23 @@ public abstract class Script implements Serializable, Cloneable {
 				}
 			}
 			if (currentBrick instanceof UserDefinedBrick && userDefinedBrick.isUserDefinedBrickDataEqual(currentBrick)) {
+				brickList.remove(brickIndex--);
+			}
+		}
+	}
+
+	public void removeAllOccurrencesOfProjectDefinedBrick(List<Brick> brickList, UUID userDefinedBrickId) {
+		for (int brickIndex = 0; brickIndex < brickList.size(); brickIndex++) {
+			Brick currentBrick = brickList.get(brickIndex);
+			if (currentBrick instanceof CompositeBrick) {
+				CompositeBrick composite = (CompositeBrick) currentBrick;
+				removeAllOccurrencesOfProjectDefinedBrick(composite.getNestedBricks(), userDefinedBrickId);
+				if (composite.hasSecondaryList()) {
+					removeAllOccurrencesOfProjectDefinedBrick(composite.getSecondaryNestedBricks(), userDefinedBrickId);
+				}
+			}
+			if (currentBrick instanceof ProjectDefinedBrick
+					&& userDefinedBrickId.equals(((ProjectDefinedBrick) currentBrick).getUserDefinedBrickID())) {
 				brickList.remove(brickIndex--);
 			}
 		}

@@ -949,6 +949,7 @@ fn run_scheduler_observed(
     execution.report.active_scripts = execution.active_tasks.len();
     execution.report.global_variables = execution.globals.clone();
     execution.report.global_lists = crate::runner::owned_lists(&execution.global_lists);
+    execution.report.global_dictionaries = crate::runner::owned_dictionaries(&execution.global_dictionaries);
     execution.report.sprite_variables = execution.locals.clone();
     execution.report.sprite_lists = crate::runner::owned_local_lists(&execution.local_lists);
     execution.sync_physics_report();
@@ -1281,6 +1282,8 @@ fn create_clone(
     execution.locals.insert(instance_name.clone(), variables);
     let lists = execution.local_lists.get(&source.name).cloned().unwrap_or_default();
     execution.local_lists.insert(instance_name.clone(), lists);
+    let dictionaries = execution.local_dictionaries.get(&source.name).cloned().unwrap_or_default();
+    execution.local_dictionaries.insert(instance_name.clone(), dictionaries);
 
     let first_task_index = tasks.len();
     for (script_index, script) in instance.scripts.iter().enumerate() {

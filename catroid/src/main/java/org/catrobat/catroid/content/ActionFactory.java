@@ -61,6 +61,7 @@ import org.catrobat.catroid.content.actions.CopyLookAction;
 import org.catrobat.catroid.content.actions.DeleteItemOfUserListAction;
 import org.catrobat.catroid.content.actions.DeleteLookAction;
 import org.catrobat.catroid.content.actions.DeleteThisCloneAction;
+import org.catrobat.catroid.content.actions.DictionaryAction;
 import org.catrobat.catroid.content.actions.EditLookAction;
 import org.catrobat.catroid.content.actions.EventAction;
 import org.catrobat.catroid.content.actions.FadeParticleEffectAction;
@@ -207,6 +208,7 @@ import org.catrobat.catroid.content.bricks.brickspinner.PickableDrum;
 import org.catrobat.catroid.content.bricks.brickspinner.PickableMusicalInstrument;
 import org.catrobat.catroid.formulaeditor.Formula;
 import org.catrobat.catroid.formulaeditor.UserData;
+import org.catrobat.catroid.formulaeditor.UserDictionary;
 import org.catrobat.catroid.formulaeditor.UserList;
 import org.catrobat.catroid.formulaeditor.UserVariable;
 import org.catrobat.catroid.io.DeviceListAccessor;
@@ -1013,6 +1015,34 @@ public class ActionFactory extends Actions {
 	public Action createClearUserListAction(UserList userList) {
 		ClearUserListAction action = action(ClearUserListAction.class);
 		action.setUserList(userList);
+		return action;
+	}
+
+	public Action createSetDictionaryValueAction(Sprite sprite, SequenceAction sequence,
+			Formula keyFormula, Formula valueFormula, UserDictionary dictionary) {
+		DictionaryAction action = action(DictionaryAction.class);
+		action.setOperation(DictionaryAction.Operation.SET);
+		action.setScope(new Scope(ProjectManager.getInstance().getCurrentProject(), sprite, sequence));
+		action.setKeyFormula(keyFormula);
+		action.setValueFormula(valueFormula);
+		action.setDictionary(dictionary);
+		return action;
+	}
+
+	public Action createDeleteDictionaryKeyAction(Sprite sprite, SequenceAction sequence,
+			Formula keyFormula, UserDictionary dictionary) {
+		DictionaryAction action = action(DictionaryAction.class);
+		action.setOperation(DictionaryAction.Operation.DELETE);
+		action.setScope(new Scope(ProjectManager.getInstance().getCurrentProject(), sprite, sequence));
+		action.setKeyFormula(keyFormula);
+		action.setDictionary(dictionary);
+		return action;
+	}
+
+	public Action createClearDictionaryAction(UserDictionary dictionary) {
+		DictionaryAction action = action(DictionaryAction.class);
+		action.setOperation(DictionaryAction.Operation.CLEAR);
+		action.setDictionary(dictionary);
 		return action;
 	}
 

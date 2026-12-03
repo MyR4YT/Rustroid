@@ -528,6 +528,7 @@ pub fn parse_project(xml: &str) -> Result<Project, ProjectError> {
     let mut user_data = UserDataDeclarations {
         global_variables: collect_root_declaration_names(&root, "programVariableList", "userVariable")?,
         global_lists: collect_root_declaration_names(&root, "programListOfLists", "userList")?,
+        global_dictionaries: collect_root_declaration_names(&root, "programDictionaryList", "userDictionary")?,
         ..UserDataDeclarations::default()
     };
     let mut parsed_scenes = Vec::new();
@@ -570,10 +571,22 @@ pub fn parse_project(xml: &str) -> Result<Project, ProjectError> {
                         sprite_variables,
                     );
                 }
+                let sprite_dictionaries = collect_nested_declaration_names(
+                    definition,
+                    "userDictionaries",
+                    "userDictionary",
+                    &base_ancestors,
+                )?;
                 if !sprite_lists.is_empty() {
                     user_data.sprite_lists.insert(
                         (scene_name.clone(), sprite_name.clone()),
                         sprite_lists,
+                    );
+                }
+                if !sprite_dictionaries.is_empty() {
+                    user_data.sprite_dictionaries.insert(
+                        (scene_name.clone(), sprite_name.clone()),
+                        sprite_dictionaries,
                     );
                 }
                 let scripts = parse_modern_script_list(
@@ -698,6 +711,7 @@ fn parse_legacy_project(
     let mut user_data = UserDataDeclarations {
         global_variables: collect_root_declaration_names(root, "programVariableList", "userVariable")?,
         global_lists: collect_root_declaration_names(root, "programListOfLists", "userList")?,
+        global_dictionaries: collect_root_declaration_names(root, "programDictionaryList", "userDictionary")?,
         ..UserDataDeclarations::default()
     };
     let mut sprites = Vec::new();
@@ -736,10 +750,22 @@ fn parse_legacy_project(
                 sprite_variables,
             );
         }
+        let sprite_dictionaries = collect_nested_declaration_names(
+            definition,
+            "userDictionaries",
+            "userDictionary",
+            &definition_ancestors,
+        )?;
         if !sprite_lists.is_empty() {
             user_data.sprite_lists.insert(
                 ("Scene".to_owned(), sprite_name.clone()),
                 sprite_lists,
+            );
+        }
+        if !sprite_dictionaries.is_empty() {
+            user_data.sprite_dictionaries.insert(
+                ("Scene".to_owned(), sprite_name.clone()),
+                sprite_dictionaries,
             );
         }
         let mut scripts = Vec::new();
@@ -969,6 +995,10 @@ fn parse_brick(
         .child("userList")
         .map(|binding| parse_binding(binding, ancestors, &globals.lists))
         .transpose()?;
+    let dictionary = node
+        .child("userDictionary")
+        .map(|binding| parse_binding(binding, ancestors, &globals.dictionaries))
+        .transpose()?;
     let list_bindings = node
         .child("userDataList")
         .map(|container| {
@@ -998,6 +1028,7 @@ fn parse_brick(
         formulas,
         variable,
         list,
+        dictionary,
         list_bindings,
         look_name: node
             .child("look")
@@ -1372,6 +1403,7 @@ fn parse_binding(
 struct GlobalDefinitions {
     variables: HashSet<usize>,
     lists: HashSet<usize>,
+    dictionaries: HashSet<usize>,
 }
 
 impl GlobalDefinitions {
@@ -1379,6 +1411,7 @@ impl GlobalDefinitions {
         Ok(Self {
             variables: collect_global_list(root, "programVariableList")?,
             lists: collect_global_list(root, "programListOfLists")?,
+            dictionaries: collect_global_list(root, "programDictionaryList")?,
         })
     }
 }

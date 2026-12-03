@@ -63,6 +63,18 @@ public final class UserDataWrapper {
 		return userList;
 	}
 
+	@Nullable
+	public static UserDictionary getUserDictionary(String name, Scope scope) {
+		UserDictionary dictionary = null;
+		if (scope != null && scope.getSprite() != null) {
+			dictionary = scope.getSprite().getUserDictionary(name);
+		}
+		if (scope != null && scope.getProject() != null && dictionary == null) {
+			return scope.getProject().getUserDictionary(name);
+		}
+		return dictionary;
+	}
+
 	public static UserData getUserDefinedBrickInput(String value, SequenceAction sequence) {
 		if (sequence instanceof ScriptSequenceAction
 				&& ((ScriptSequenceAction) sequence).getScript() instanceof UserDefinedScript) {

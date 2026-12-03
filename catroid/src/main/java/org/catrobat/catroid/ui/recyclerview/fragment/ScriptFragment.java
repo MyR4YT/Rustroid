@@ -71,6 +71,7 @@ import org.catrobat.catroid.ui.controller.BackpackListManager;
 import org.catrobat.catroid.ui.controller.RecentBrickListManager;
 import org.catrobat.catroid.ui.dragndrop.BrickListView;
 import org.catrobat.catroid.ui.fragment.AddBrickFragment;
+import org.catrobat.catroid.ui.fragment.AddUserDefinedBrickFragment;
 import org.catrobat.catroid.ui.fragment.BrickCategoryFragment;
 import org.catrobat.catroid.ui.fragment.BrickCategoryFragment.OnCategorySelectedListener;
 import org.catrobat.catroid.ui.fragment.BrickSearchFragment;
@@ -665,6 +666,7 @@ public class ScriptFragment extends ListFragment implements ActionMode.Callback,
 
 		if (brick instanceof UserDefinedReceiverBrick) {
 			items.add(R.string.backpack_add);
+			items.add(R.string.brick_context_dialog_edit_definition);
 			items.add(R.string.brick_context_dialog_delete_definition);
 			items.add(R.string.brick_context_dialog_move_definition);
 			items.add(R.string.brick_context_dialog_help);
@@ -736,6 +738,9 @@ public class ScriptFragment extends ListFragment implements ActionMode.Callback,
 			case R.string.brick_context_dialog_delete_script:
 				showDeleteAlert(brick.getAllParts());
 				break;
+			case R.string.brick_context_dialog_edit_definition:
+				editDefinition((UserDefinedReceiverBrick) brick);
+				break;
 			case R.string.brick_context_dialog_delete_definition:
 				showDeleteAlert(brick.getAllParts());
 				break;
@@ -777,6 +782,26 @@ public class ScriptFragment extends ListFragment implements ActionMode.Callback,
 				listView.highlightControlStructureBricks(positions);
 				break;
 		}
+	}
+
+	private void editDefinition(UserDefinedReceiverBrick receiverBrick) {
+		UserDefinedBrick definition = receiverBrick.getUserDefinedBrick();
+		if (definition == null) {
+			definition = ProjectManager.getInstance().getCurrentSprite()
+					.getUserDefinedBrickByID(receiverBrick.getScript().getUserDefinedBrickID());
+		}
+		if (definition == null) {
+			definition = ProjectManager.getInstance().getCurrentProject()
+					.getProjectDefinedBrick(receiverBrick.getScript().getUserDefinedBrickID());
+		}
+		if (definition == null) {
+			return;
+		}
+		AddUserDefinedBrickFragment fragment = AddUserDefinedBrickFragment.newEditInstance(definition);
+		getParentFragmentManager().beginTransaction()
+				.add(R.id.fragment_container, fragment, AddUserDefinedBrickFragment.TAG)
+				.addToBackStack(AddUserDefinedBrickFragment.TAG)
+				.commit();
 	}
 
 	private void openWebViewWithHelpPage(Brick brick) {

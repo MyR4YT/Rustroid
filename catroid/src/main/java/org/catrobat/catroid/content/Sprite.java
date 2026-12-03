@@ -52,6 +52,7 @@ import org.catrobat.catroid.embroidery.RunningStitch;
 import org.catrobat.catroid.formulaeditor.Formula;
 import org.catrobat.catroid.formulaeditor.FormulaElement;
 import org.catrobat.catroid.formulaeditor.UserData;
+import org.catrobat.catroid.formulaeditor.UserDictionary;
 import org.catrobat.catroid.formulaeditor.UserList;
 import org.catrobat.catroid.formulaeditor.UserVariable;
 import org.catrobat.catroid.io.StorageOperations;
@@ -82,6 +83,7 @@ import androidx.annotation.NonNull;
 		"nfcTagList",
 		"userVariables",
 		"userLists",
+		"userDictionaries",
 		"userDefinedBrickList"
 })
 
@@ -110,6 +112,7 @@ public class Sprite implements Nameable, Serializable {
 	private List<NfcTagData> nfcTagList = new ArrayList<>();
 	private List<UserVariable> userVariables = new ArrayList<>();
 	private List<UserList> userLists = new ArrayList<>();
+	private List<UserDictionary> userDictionaries = new ArrayList<>();
 	private List<Brick> userDefinedBrickList = new ArrayList<>();
 
 	private transient ActionFactory actionFactory = new ActionFactory();
@@ -324,6 +327,26 @@ public class Sprite implements Nameable, Serializable {
 		return userLists.add(userList);
 	}
 
+	public List<UserDictionary> getUserDictionaries() {
+		if (userDictionaries == null) {
+			userDictionaries = new ArrayList<>();
+		}
+		return userDictionaries;
+	}
+
+	public UserDictionary getUserDictionary(String name) {
+		for (UserDictionary dictionary : getUserDictionaries()) {
+			if (dictionary.getName().equals(name)) {
+				return dictionary;
+			}
+		}
+		return null;
+	}
+
+	public boolean addUserDictionary(UserDictionary dictionary) {
+		return getUserDictionaries().add(dictionary);
+	}
+
 	public List<PlaySoundBrick> getPlaySoundBricks() {
 		List<PlaySoundBrick> result = new ArrayList<>();
 		for (Brick brick : getAllBricks()) {
@@ -340,6 +363,9 @@ public class Sprite implements Nameable, Serializable {
 		}
 		for (UserList userList : userLists) {
 			userList.reset();
+		}
+		for (UserDictionary dictionary : getUserDictionaries()) {
+			dictionary.reset();
 		}
 	}
 
@@ -492,6 +518,7 @@ public class Sprite implements Nameable, Serializable {
 
 		convertedSprite.userVariables = userVariables;
 		convertedSprite.userLists = userLists;
+		convertedSprite.userDictionaries = userDictionaries;
 		convertedSprite.userDefinedBrickList = userDefinedBrickList;
 
 		return convertedSprite;

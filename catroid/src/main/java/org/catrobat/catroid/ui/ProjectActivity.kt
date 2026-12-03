@@ -121,6 +121,7 @@ class ProjectActivity : BaseCastActivity() {
                 handlePlayButton()
             }
         }
+        projectManager.currentProject.attachProjectDefinedScripts()
         projectManager.currentProject.checkIfSpriteNameEqualBackground(this)
     }
 

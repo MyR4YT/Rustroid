@@ -1955,6 +1955,21 @@
     <string formatted="false" name="preference_description_hints">Ativar para mostrar dicas</string>
     <string formatted="false" name="preference_title_enable_hints">Mostrar dicas</string>
     <string name="create_project_block">Criar bloco</string>
+    <string name="brick_context_dialog_edit_definition">Editar definição</string>
+    <string formatted="false" name="formula_editor_function_dictionary_value_parameter">(*nome do dicionário*,*chave*)</string>
+    <string formatted="false" name="formula_editor_function_dictionary_contains_parameter">(*nome do dicionário*,*chave*)</string>
+    <string formatted="false" name="formula_editor_function_dictionary_size_parameter">(*nome do dicionário*)</string>
+    <string name="default_dictionary_name">dicionário</string>
+    <string name="formula_editor_dictionary_dialog_title">Novo dicionário</string>
+    <string name="brick_set_dictionary_value_in">no dicionário</string>
+    <string name="brick_set_dictionary_value_key">definir chave</string>
+    <string name="brick_set_dictionary_value_to">para</string>
+    <string name="brick_delete_dictionary_key_from">do dicionário</string>
+    <string name="brick_delete_dictionary_key">remover chave</string>
+    <string name="brick_clear_dictionary">limpar dicionário</string>
+    <string name="formula_editor_function_dictionary_value">valor do dicionário</string>
+    <string name="formula_editor_function_dictionary_contains">dicionário contém chave</string>
+    <string name="formula_editor_function_dictionary_size">tamanho do dicionário</string>
     <string name="preference_title_legacy_visual_placement">Colocar Visualmente Legado</string>
     <string name="preference_description_legacy_visual_placement">Usa o editor original, sem overflow, movimento de câmera, toque duplo ou zoom por pinça</string>
     <string formatted="false" name="hint_category">Todos os blocos são classificados em categorias. Escolha a categoria que você está procurando.</string>

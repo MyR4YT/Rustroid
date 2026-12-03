@@ -2283,6 +2283,21 @@ needs read and write access to it. You can always change permissions through you
     <string formatted="false" name="preference_description_hints">Enable to show hints</string>
     <string formatted="false" name="preference_title_enable_hints">Show hints </string>
     <string name="create_project_block">Create block</string>
+    <string name="brick_context_dialog_edit_definition">Edit definition</string>
+    <string formatted="false" name="formula_editor_function_dictionary_value_parameter">(*dictionary name*,*key*)</string>
+    <string formatted="false" name="formula_editor_function_dictionary_contains_parameter">(*dictionary name*,*key*)</string>
+    <string formatted="false" name="formula_editor_function_dictionary_size_parameter">(*dictionary name*)</string>
+    <string name="default_dictionary_name">dictionary</string>
+    <string name="formula_editor_dictionary_dialog_title">New dictionary</string>
+    <string name="brick_set_dictionary_value_in">in dictionary</string>
+    <string name="brick_set_dictionary_value_key">set key</string>
+    <string name="brick_set_dictionary_value_to">to</string>
+    <string name="brick_delete_dictionary_key_from">from dictionary</string>
+    <string name="brick_delete_dictionary_key">delete key</string>
+    <string name="brick_clear_dictionary">clear dictionary</string>
+    <string name="formula_editor_function_dictionary_value">dictionary value</string>
+    <string name="formula_editor_function_dictionary_contains">dictionary contains key</string>
+    <string name="formula_editor_function_dictionary_size">dictionary size</string>
     <string name="preference_title_legacy_visual_placement">Legacy Visual Placement</string>
     <string name="preference_description_legacy_visual_placement">Use the original editor without overflow, camera pan, double-tap or pinch zoom</string>
     <string formatted="false" name="hint_category">All bricks are sorted in categories. Choose the category you are looking for.</string>

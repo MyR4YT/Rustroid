@@ -183,6 +183,12 @@ public class InternFormulaKeyboardAdapter {
 				return buildDoubleParameterFunction(Functions.CONTAINS,
 						USER_LIST, "list name",
 						NUMBER, "1");
+			case R.string.formula_editor_function_dictionary_value:
+				return buildDoubleParameterFunction(Functions.DICTIONARY_VALUE, STRING, "dictionary name", STRING, "key");
+			case R.string.formula_editor_function_dictionary_contains:
+				return buildDoubleParameterFunction(Functions.DICTIONARY_CONTAINS, STRING, "dictionary name", STRING, "key");
+			case R.string.formula_editor_function_dictionary_size:
+				return buildSingleParameterFunction(Functions.DICTIONARY_SIZE, STRING, "dictionary name");
 			case R.string.formula_editor_function_index_of_item:
 				return buildDoubleParameterFunction(Functions.INDEX_OF_ITEM,
 						NUMBER, "1",

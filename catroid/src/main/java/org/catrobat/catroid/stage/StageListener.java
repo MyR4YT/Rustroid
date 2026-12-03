@@ -298,7 +298,6 @@ public class StageListener implements ApplicationListener {
 
 		for (Sprite sprite : sprites) {
 			sprite.resetSprite();
-			sprite.look.createBrightnessContrastHueShader();
 			stage.addActor(sprite.look);
 		}
 
@@ -323,7 +322,6 @@ public class StageListener implements ApplicationListener {
 		} else {
 			copy.myOriginal = cloneMe;
 		}
-		copy.look.createBrightnessContrastHueShader();
 		addCloneActorToStage(stage, stage.getRoot(), cloneMe.look, copy.look);
 		sprites.add(copy);
 		if (!copy.getLookList().isEmpty()) {
@@ -542,7 +540,7 @@ public class StageListener implements ApplicationListener {
 		}
 
 		for (Sprite sprite : sprites) {
-			sprite.look.refreshTextures(true);
+			sprite.look.refreshTextures(false);
 		}
 	}
 
@@ -703,13 +701,18 @@ public class StageListener implements ApplicationListener {
 			if (steps > 0 && rustStageController != null) {
 				rustStageController.beginLogicBatch();
 			}
+			JSONObject latestSnapshot = null;
 			for (int index = 0; index < steps && rustStageController != null; index++) {
 				JSONObject snapshot = rustStageController.step();
 				String nativeScene = snapshot.optString("scene");
 				if (!nativeScene.isEmpty() && !nativeScene.equals(scene.getName())) {
 					switchRustVisualScene(nativeScene);
 				}
-				rustStageController.applySnapshot(stage, sprites, snapshot);
+				rustStageController.applySoundEvents(snapshot);
+				latestSnapshot = snapshot;
+			}
+			if (latestSnapshot != null && rustStageController != null) {
+				rustStageController.applyVisualSnapshot(stage, sprites, latestSnapshot);
 			}
 			if (rustStageController != null) {
 				rustStageController.interpolateVisuals(rustFramePacer.getInterpolationAlpha());

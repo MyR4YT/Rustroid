@@ -113,12 +113,22 @@ fn lists_json(values: &BTreeMap<String, Vec<Value>>) -> JsonValue {
     )
 }
 
+fn dictionaries_json(values: &BTreeMap<String, BTreeMap<String, Value>>) -> JsonValue {
+    JsonValue::Object(
+        values
+            .iter()
+            .map(|(name, entries)| (name.clone(), variables_json(entries)))
+            .collect(),
+    )
+}
+
 fn user_data_json(snapshot: &EditorUserDataSnapshot) -> JsonValue {
     let mut scenes = serde_json::Map::new();
     for scene in snapshot
         .scene_variables
         .keys()
         .chain(snapshot.scene_lists.keys())
+        .chain(snapshot.scene_dictionaries.keys())
     {
         if scenes.contains_key(scene) {
             continue;
@@ -143,17 +153,29 @@ fn user_data_json(snapshot: &EditorUserDataSnapshot) -> JsonValue {
                     .collect()
             })
             .unwrap_or_default();
+        let sprite_dictionaries = snapshot
+            .scene_dictionaries
+            .get(scene)
+            .map(|sprites| {
+                sprites
+                    .iter()
+                    .map(|(sprite, values)| (sprite.clone(), dictionaries_json(values)))
+                    .collect()
+            })
+            .unwrap_or_default();
         scenes.insert(
             scene.clone(),
             json!({
                 "spriteVariables": JsonValue::Object(sprite_variables),
                 "spriteLists": JsonValue::Object(sprite_lists),
+                "spriteDictionaries": JsonValue::Object(sprite_dictionaries),
             }),
         );
     }
     json!({
         "globalVariables": variables_json(&snapshot.global_variables),
         "globalLists": lists_json(&snapshot.global_lists),
+        "globalDictionaries": dictionaries_json(&snapshot.global_dictionaries),
         "scenes": JsonValue::Object(scenes),
     })
 }

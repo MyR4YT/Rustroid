@@ -515,14 +515,20 @@ class CategoryListItems {
             R.string.formula_editor_function_list_item,
             R.string.formula_editor_function_contains,
             R.string.formula_editor_function_index_of_item,
-            R.string.formula_editor_function_flatten
+            R.string.formula_editor_function_flatten,
+            R.string.formula_editor_function_dictionary_value,
+            R.string.formula_editor_function_dictionary_contains,
+            R.string.formula_editor_function_dictionary_size
         )
         private val LIST_PARAMS = listOf(
             R.string.formula_editor_function_number_of_items_parameter,
             R.string.formula_editor_function_list_item_parameter,
             R.string.formula_editor_function_contains_parameter,
             R.string.formula_editor_function_index_of_item_parameter,
-            R.string.formula_editor_function_flatten_parameter
+            R.string.formula_editor_function_flatten_parameter,
+            R.string.formula_editor_function_dictionary_value_parameter,
+            R.string.formula_editor_function_dictionary_contains_parameter,
+            R.string.formula_editor_function_dictionary_size_parameter
         )
         private val LOGIC_BOOL = listOf(
             R.string.formula_editor_logic_and,

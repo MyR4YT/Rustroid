@@ -57,11 +57,13 @@ import org.catrobat.catroid.content.bricks.ChangeXByNBrick
 import org.catrobat.catroid.content.bricks.ChangeYByNBrick
 import org.catrobat.catroid.content.bricks.ChooseCameraBrick
 import org.catrobat.catroid.content.bricks.ClearBackgroundBrick
+import org.catrobat.catroid.content.bricks.ClearDictionaryBrick
 import org.catrobat.catroid.content.bricks.ClearGraphicEffectBrick
 import org.catrobat.catroid.content.bricks.ClearUserListBrick
 import org.catrobat.catroid.content.bricks.CloneBrick
 import org.catrobat.catroid.content.bricks.ComeToFrontBrick
 import org.catrobat.catroid.content.bricks.CopyLookBrick
+import org.catrobat.catroid.content.bricks.DeleteDictionaryKeyBrick
 import org.catrobat.catroid.content.bricks.DeleteItemOfUserListBrick
 import org.catrobat.catroid.content.bricks.DeleteLookBrick
 import org.catrobat.catroid.content.bricks.DeleteThisCloneBrick
@@ -174,6 +176,7 @@ import org.catrobat.catroid.content.bricks.SetFrictionBrick
 import org.catrobat.catroid.content.bricks.SetGravityBrick
 import org.catrobat.catroid.content.bricks.SetInstrumentBrick
 import org.catrobat.catroid.content.bricks.SetListeningLanguageBrick
+import org.catrobat.catroid.content.bricks.SetDictionaryValueBrick
 import org.catrobat.catroid.content.bricks.SetLookBrick
 import org.catrobat.catroid.content.bricks.SetLookByIndexBrick
 import org.catrobat.catroid.content.bricks.SetMassBrick
@@ -686,6 +689,9 @@ open class CategoryBricksFactory {
         dataBrickList.add(AddItemToUserListBrick(BrickValues.ADD_ITEM_TO_USERLIST))
         dataBrickList.add(DeleteItemOfUserListBrick(BrickValues.DELETE_ITEM_OF_USERLIST))
         dataBrickList.add(ClearUserListBrick())
+        dataBrickList.add(SetDictionaryValueBrick("key", "value"))
+        dataBrickList.add(DeleteDictionaryKeyBrick("key"))
+        dataBrickList.add(ClearDictionaryBrick())
         dataBrickList.add(
             InsertItemIntoUserListBrick(
                 BrickValues.INSERT_ITEM_INTO_USERLIST_VALUE,

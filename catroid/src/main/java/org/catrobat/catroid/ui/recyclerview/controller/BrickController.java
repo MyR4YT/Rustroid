@@ -25,6 +25,9 @@ package org.catrobat.catroid.ui.recyclerview.controller;
 
 import android.util.Log;
 
+import org.catrobat.catroid.ProjectManager;
+import org.catrobat.catroid.content.Project;
+import org.catrobat.catroid.content.ProjectDefinedScript;
 import org.catrobat.catroid.content.Script;
 import org.catrobat.catroid.content.Sprite;
 import org.catrobat.catroid.content.bricks.Brick;
@@ -66,8 +69,17 @@ public final class BrickController {
 		for (Brick brick : bricksToDelete) {
 			Script script = brick.getScript();
 			if (brick instanceof UserDefinedReceiverBrick) {
-				UserDefinedBrick userDefinedBrick = ((UserDefinedReceiverBrick) brick).getUserDefinedBrick();
-				parent.removeUserDefinedBrick(userDefinedBrick);
+				if (script instanceof ProjectDefinedScript) {
+					Project project = ProjectManager.getInstance().getCurrentProject();
+					if (project != null) {
+						project.removeProjectDefinedBrick(((ProjectDefinedScript) script).getUserDefinedBrickID());
+					}
+				} else {
+					UserDefinedBrick userDefinedBrick = ((UserDefinedReceiverBrick) brick).getUserDefinedBrick();
+					if (userDefinedBrick != null) {
+						parent.removeUserDefinedBrick(userDefinedBrick);
+					}
+				}
 			}
 
 			if (brick instanceof ScriptBrick) {

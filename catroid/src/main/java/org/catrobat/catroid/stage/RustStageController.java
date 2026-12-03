@@ -86,11 +86,14 @@ public final class RustStageController {
 	}
 
 	public void applySnapshot(Stage stage, List<Sprite> sprites, JSONObject snapshot) throws JSONException {
+		applyVisualSnapshot(stage, sprites, snapshot);
+		applySoundEvents(snapshot);
+	}
+
+	public void applyVisualSnapshot(Stage stage, List<Sprite> sprites, JSONObject snapshot) throws JSONException {
 		updatePoses(snapshot.getJSONArray("sprites"));
 		syncSprites(stage, sprites, snapshot.getJSONArray("sprites"));
 		syncTextOverlays(stage, snapshot.optJSONArray("textOverlays"));
-		syncSounds(snapshot.optJSONArray("newSounds"), false);
-		syncSounds(snapshot.optJSONArray("stoppedSounds"), true);
 		JSONArray unsupported = snapshot.optJSONArray("unsupportedBricks");
 		if (unsupported != null && unsupported.length() > 0) {
 			String current = unsupported.toString();
@@ -99,6 +102,11 @@ public final class RustStageController {
 				Log.w(TAG, "RUST_RUNTIME_UNSUPPORTED " + current);
 			}
 		}
+	}
+
+	public void applySoundEvents(JSONObject snapshot) {
+		syncSounds(snapshot.optJSONArray("newSounds"), false);
+		syncSounds(snapshot.optJSONArray("stoppedSounds"), true);
 	}
 
 	private void updatePoses(JSONArray states) {
@@ -226,10 +234,24 @@ public final class RustStageController {
 					textOverlays.put(key, label);
 					stage.addActor(label);
 				}
-				label.setText(overlay.optString("text"));
-				label.setPosition((float) overlay.optDouble("x"), (float) overlay.optDouble("y"));
-				label.setFontScale(2f * (float) overlay.optDouble("relativeSize", 1.0));
-				label.setColor(parseColor(overlay.optString("color", "#FFFFFFFF")));
+				String text = overlay.optString("text");
+				if (!label.getText().toString().equals(text)) {
+					label.setText(text);
+				}
+				float x = (float) overlay.optDouble("x");
+				float y = (float) overlay.optDouble("y");
+				if (Math.abs(label.getX() - x) > 0.0001f || Math.abs(label.getY() - y) > 0.0001f) {
+					label.setPosition(x, y);
+				}
+				float fontScale = 2f * (float) overlay.optDouble("relativeSize", 1.0);
+				if (Math.abs(label.getFontScaleX() - fontScale) > 0.0001f
+						|| Math.abs(label.getFontScaleY() - fontScale) > 0.0001f) {
+					label.setFontScale(fontScale);
+				}
+				Color color = parseColor(overlay.optString("color", "#FFFFFFFF"));
+				if (!label.getColor().equals(color)) {
+					label.setColor(color);
+				}
 				switch (overlay.optInt("alignment", 1)) {
 					case 0:
 						label.setAlignment(Align.left);

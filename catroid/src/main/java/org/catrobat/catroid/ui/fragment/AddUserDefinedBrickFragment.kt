@@ -56,6 +56,18 @@ class AddUserDefinedBrickFragment : Fragment() {
     companion object {
         const val TAG: String = "add_user_defined_brick_fragment"
         const val PROJECT_SCOPE_ARGUMENT: String = "project_scope"
+        const val EDIT_EXISTING_ARGUMENT: String = "edit_existing"
+
+        @JvmStatic
+        fun newEditInstance(brick: UserDefinedBrick): AddUserDefinedBrickFragment {
+            val fragment = AddUserDefinedBrickFragment()
+            fragment.arguments = Bundle().apply {
+                putSerializable(UserDefinedBrick.USER_BRICK_BUNDLE_ARGUMENT, brick)
+                putBoolean(PROJECT_SCOPE_ARGUMENT, brick is ProjectDefinedBrick)
+                putBoolean(EDIT_EXISTING_ARGUMENT, true)
+            }
+            return fragment
+        }
         fun newProjectDefinedInstance(): AddUserDefinedBrickFragment {
             val fragment = AddUserDefinedBrickFragment()
             val bundle = Bundle()
@@ -73,6 +85,7 @@ class AddUserDefinedBrickFragment : Fragment() {
 
     private var addBrickListener: AddBrickFragment.OnAddBrickListener? = null
     private var projectScope = false
+    private var editingExisting = false
     private var userDefinedBrick: UserDefinedBrick? = null
     private var userBrickView: View? = null
     private var userBrickSpace: LinearLayout? = null
@@ -102,6 +115,7 @@ class AddUserDefinedBrickFragment : Fragment() {
         val arguments = arguments
         arguments?.let {
             projectScope = arguments.getBoolean(PROJECT_SCOPE_ARGUMENT, false)
+            editingExisting = arguments.getBoolean(EDIT_EXISTING_ARGUMENT, false)
             userDefinedBrick =
                 arguments.getSerializable(UserDefinedBrick.USER_BRICK_BUNDLE_ARGUMENT)
                     as UserDefinedBrick
@@ -142,6 +156,10 @@ class AddUserDefinedBrickFragment : Fragment() {
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        if (item.itemId == R.id.confirm && editingExisting) {
+            parentFragmentManager.popBackStack()
+            return true
+        }
         if (item.itemId == R.id.confirm && projectScope) {
             confirmProjectDefinedBrick()
             return true

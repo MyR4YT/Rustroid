@@ -18,19 +18,24 @@ import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
 
+import org.catrobat.catroid.ProjectManager;
 import org.catrobat.catroid.common.LookData;
 import org.catrobat.catroid.content.bricks.NoteBrick;
 import org.catrobat.catroid.content.bricks.ProjectDefinedBrick;
+import org.catrobat.catroid.content.bricks.UserDefinedBrick;
 import org.catrobat.catroid.content.Project;
 import org.catrobat.catroid.content.ProjectDefinedScript;
 import org.catrobat.catroid.content.Scene;
+import org.catrobat.catroid.content.StartScript;
 import org.catrobat.catroid.content.Sprite;
+import org.catrobat.catroid.formulaeditor.UserDictionary;
 import org.catrobat.catroid.formulaeditor.UserList;
 import org.catrobat.catroid.formulaeditor.UserVariable;
 import org.catrobat.catroid.io.XstreamSerializer;
 import org.catrobat.catroid.rust.RustRuntimeSession;
 import org.catrobat.catroid.rust.RustroidBridge;
 import org.catrobat.catroid.stage.RustFramePacer;
+import org.catrobat.catroid.ui.recyclerview.controller.BrickController;
 import org.catrobat.catroid.stage.RustPoseInterpolator;
 import org.catrobat.catroid.stage.RustSharedLookData;
 import org.catrobat.catroid.stage.RustUserDataSync;
@@ -49,6 +54,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Iterator;
 
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -269,6 +275,54 @@ public class RustroidRuntimeSessionTest {
 		assertTrue(restored.getDefaultScene().getSpriteList().get(1).getScriptList().contains(restoredScript));
 		assertFalse(restored.getDefaultScene().getSpriteList().get(2).getScriptList().contains(restoredScript));
 		assertEquals(1, restoredScript.getBrickList().size());
+	}
+
+	@Test
+	public void projectDefinedBrickCanBeEditedOnceAndDeletedEverywhere() {
+		Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+		Project project = new Project(context, "Delete project block");
+		Sprite owner = new Sprite("Owner");
+		Sprite caller = new Sprite("Caller");
+		project.getDefaultScene().addSprite(owner);
+		project.getDefaultScene().addSprite(caller);
+		ProjectDefinedBrick brick = new ProjectDefinedBrick();
+		brick.addLabel("shared");
+		project.addProjectDefinedBrick(brick);
+		ProjectDefinedScript script = new ProjectDefinedScript(brick.getUserDefinedBrickID(), owner.getName());
+		project.addProjectDefinedScript(script);
+		project.attachProjectDefinedScripts();
+		project.attachProjectDefinedScripts();
+		assertEquals(1, owner.getScriptList().stream().filter(item -> item instanceof ProjectDefinedScript).count());
+		ProjectManager.getInstance().setCurrentProject(project);
+		assertSame(brick, owner.getUserDefinedBrickByID(brick.getUserDefinedBrickID()));
+
+		StartScript callerScript = new StartScript();
+		caller.addScript(callerScript);
+		ProjectDefinedBrick call = new ProjectDefinedBrick(brick);
+		call.setCallingBrick(true);
+		callerScript.addBrick(call);
+		UserDefinedBrick local = new UserDefinedBrick();
+		local.addLabel("shared");
+		callerScript.addBrick(local);
+
+		new BrickController().delete(Collections.singletonList(script.getScriptBrick()), owner);
+		assertTrue(project.getProjectDefinedBrickList().isEmpty());
+		assertTrue(project.getProjectDefinedScriptList().isEmpty());
+		assertFalse(owner.getScriptList().contains(script));
+		assertFalse(callerScript.getBrickList().contains(call));
+		assertTrue(callerScript.getBrickList().contains(local));
+		String xml = XstreamSerializer.getInstance().getXmlAsStringFromProject(project);
+		assertFalse(xml, xml.contains("ProjectDefined"));
+	}
+
+	@Test
+	public void dictionaryDeclarationsUsePortableXstreamNames() {
+		Project project = new Project();
+		project.addUserDictionary(new UserDictionary("save"));
+		String xml = XstreamSerializer.getInstance().getXmlAsStringFromProject(project);
+		assertTrue(xml.contains("<programDictionaryList>"));
+		assertTrue(xml.contains("<userDictionary>"));
+		assertFalse(xml.contains("org.catrobat.catroid.formulaeditor.UserDictionary"));
 	}
 
 	@Test

@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 use std::str::FromStr;
 
@@ -24,6 +24,7 @@ pub struct EvaluationContext {
     variables: HashMap<String, Value>,
     user_defined_inputs: HashMap<String, Value>,
     lists: HashMap<String, Rc<Vec<Value>>>,
+    dictionaries: HashMap<String, Rc<BTreeMap<String, Value>>>,
     sensors: HashMap<String, Value>,
     collisions: HashMap<String, bool>,
     touch_positions: Vec<(f64, f64, bool)>,
@@ -46,6 +47,7 @@ impl EvaluationContext {
             variables: HashMap::new(),
             user_defined_inputs: HashMap::new(),
             lists: HashMap::new(),
+            dictionaries: HashMap::new(),
             sensors: HashMap::new(),
             collisions: HashMap::new(),
             touch_positions: Vec::new(),
@@ -75,6 +77,14 @@ impl EvaluationContext {
         self.lists.insert(name.into(), Rc::clone(values));
     }
 
+    pub fn set_dictionary_shared(
+        &mut self,
+        name: impl Into<String>,
+        values: &Rc<BTreeMap<String, Value>>,
+    ) {
+        self.dictionaries.insert(name.into(), Rc::clone(values));
+    }
+
     pub fn set_sensor(&mut self, name: impl Into<String>, value: impl Into<Value>) {
         self.sensors.insert(name.into(), value.into());
     }
@@ -93,6 +103,10 @@ impl EvaluationContext {
 
     pub fn clear_lists(&mut self) {
         self.lists.clear();
+    }
+
+    pub fn clear_dictionaries(&mut self) {
+        self.dictionaries.clear();
     }
 
     pub fn clear_sensors(&mut self) {
@@ -426,6 +440,20 @@ fn eval_function(
                 ),
                 Err(error) => Value::Text(error.to_string()),
             }
+        }
+        Function::DictionaryValue | Function::DictionaryContains => {
+            let dictionary = function_string(&arguments[0], &values[0]);
+            let key = function_string(&arguments[1], &values[1]);
+            let entry = context.dictionaries.get(&dictionary).and_then(|items| items.get(&key));
+            if function == Function::DictionaryContains {
+                Value::Number(bool_number(entry.is_some()))
+            } else {
+                entry.cloned().unwrap_or_else(|| Value::Text(String::new()))
+            }
+        }
+        Function::DictionarySize => {
+            let dictionary = function_string(&arguments[0], &values[0]);
+            Value::Number(context.dictionaries.get(&dictionary).map_or(0, |items| items.len()) as f64)
         }
         Function::ListItem => {
             let index = java_int(&values[0]) - 1;

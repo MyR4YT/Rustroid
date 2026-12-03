@@ -465,6 +465,12 @@ public class FormulaElement implements Serializable {
 				return interpretFunctionJoin3(scope, leftChild, rightChild, additionalChildren);
 			case REGEX:
 				return tryInterpretFunctionRegex(scope, leftChild, rightChild);
+			case DICTIONARY_VALUE:
+				return interpretFunctionDictionaryValue(leftChild, rightChild, scope);
+			case DICTIONARY_CONTAINS:
+				return interpretFunctionDictionaryContains(leftChild, rightChild, scope);
+			case DICTIONARY_SIZE:
+				return interpretFunctionDictionarySize(leftChild, scope);
 			case LIST_ITEM:
 				return interpretFunctionListItem(arguments.get(0), scope);
 			case CONTAINS:
@@ -523,6 +529,21 @@ public class FormulaElement implements Serializable {
 			return interpretFunctionIfThenElseObject(ifCondition, thenPart, elsePart);
 		}
 		return formulaFunction.execute(argumentsDouble.get(0), argumentsDouble.get(1), argumentsDouble.get(2));
+	}
+
+	private Object interpretFunctionDictionaryValue(FormulaElement name, FormulaElement key, Scope scope) {
+		UserDictionary dictionary = UserDataWrapper.getUserDictionary(interpretFunctionString(name, scope), scope);
+		return dictionary == null ? "" : dictionary.getValueForKey(interpretFunctionString(key, scope));
+	}
+
+	private Object interpretFunctionDictionaryContains(FormulaElement name, FormulaElement key, Scope scope) {
+		UserDictionary dictionary = UserDataWrapper.getUserDictionary(interpretFunctionString(name, scope), scope);
+		return dictionary != null && dictionary.containsKey(interpretFunctionString(key, scope)) ? TRUE : FALSE;
+	}
+
+	private Object interpretFunctionDictionarySize(FormulaElement name, Scope scope) {
+		UserDictionary dictionary = UserDataWrapper.getUserDictionary(interpretFunctionString(name, scope), scope);
+		return dictionary == null ? 0.0 : (double) dictionary.size();
 	}
 
 	private Object interpretFunctionNumberOfItems(Object left, Scope scope) {

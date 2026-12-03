@@ -31,7 +31,6 @@ import org.catrobat.catroid.ProjectManager;
 import org.catrobat.catroid.R;
 import org.catrobat.catroid.common.BrickValues;
 import org.catrobat.catroid.common.Nameable;
-import org.catrobat.catroid.content.Script;
 import org.catrobat.catroid.content.Sprite;
 import org.catrobat.catroid.content.UserDefinedScript;
 import org.catrobat.catroid.content.actions.ScriptSequenceAction;
@@ -76,7 +75,7 @@ public class UserDefinedReceiverBrick extends ScriptBrickBaseType implements Bri
 	}
 
 	@Override
-	public Script getScript() {
+	public UserDefinedScript getScript() {
 		return userDefinedScript;
 	}
 
@@ -98,6 +97,10 @@ public class UserDefinedReceiverBrick extends ScriptBrickBaseType implements Bri
 		if (userDefinedBrick == null) {
 			Sprite currentSprite = ProjectManager.getInstance().getCurrentSprite();
 			userDefinedBrick = currentSprite.getUserDefinedBrickByID(userDefinedScript.getUserDefinedBrickID());
+			if (userDefinedBrick == null) {
+				userDefinedBrick = ProjectManager.getInstance().getCurrentProject()
+						.getProjectDefinedBrick(userDefinedScript.getUserDefinedBrickID());
+			}
 		}
 		if (userDefinedBrick != null) {
 			userBrickSpace.addView(userDefinedBrick.getView(context));

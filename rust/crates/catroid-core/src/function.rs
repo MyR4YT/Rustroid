@@ -34,6 +34,9 @@ pub enum Function {
     Contains,
     IndexOfItem,
     NumberOfItems,
+    DictionaryValue,
+    DictionaryContains,
+    DictionarySize,
     IfThenElse,
     Flatten,
     MultiFingerX,
@@ -78,6 +81,9 @@ impl Function {
             "CONTAINS" => Self::Contains,
             "INDEX_OF_ITEM" => Self::IndexOfItem,
             "NUMBER_OF_ITEMS" => Self::NumberOfItems,
+            "DICTIONARY_VALUE" => Self::DictionaryValue,
+            "DICTIONARY_CONTAINS" => Self::DictionaryContains,
+            "DICTIONARY_SIZE" => Self::DictionarySize,
             "IF_THEN_ELSE" => Self::IfThenElse,
             "FLATTEN" => Self::Flatten,
             "MULTI_FINGER_X" => Self::MultiFingerX,
@@ -107,6 +113,7 @@ impl Function {
             | Self::Ceil
             | Self::Length
             | Self::NumberOfItems
+            | Self::DictionarySize
             | Self::Flatten
             | Self::MultiFingerX
             | Self::MultiFingerY
@@ -123,7 +130,9 @@ impl Function {
             | Self::Regex
             | Self::ListItem
             | Self::Contains
-            | Self::IndexOfItem => Some(2),
+            | Self::IndexOfItem
+            | Self::DictionaryValue
+            | Self::DictionaryContains => Some(2),
             Self::Subtext | Self::Join3 | Self::IfThenElse => Some(3),
         }
     }
@@ -132,6 +141,9 @@ impl Function {
         !matches!(
             self,
             Self::Rand
+                | Self::DictionaryValue
+                | Self::DictionaryContains
+                | Self::DictionarySize
                 | Self::ArcTan2
                 | Self::MultiFingerX
                 | Self::MultiFingerY
